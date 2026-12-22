@@ -1,0 +1,9 @@
+# Block direct public URL access to India Post booking receipt images.
+# Authorized Admin, Customer, and Author view receipts via view_shipping_receipt.php.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

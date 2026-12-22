@@ -1,0 +1,24 @@
+# Environment & local overrides
+.env
+.env.*
+config/config.local.php
+
+# Runtime / test uploaded proofs & user files (keep seeded sample assets + .htaccess)
+uploads/payment_screenshots/sc_*
+uploads/shipping_receipts/rcpt_*
+uploads/subscription_proofs/sub_*
+uploads/author_qrs/qr_*
+!uploads/author_qrs/qr_author_1.png
+!uploads/author_qrs/qr_author_2.png
+
+# Logs & temporary files
+*.log
+tmp/
+*.tmp
+
+# OS & Editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

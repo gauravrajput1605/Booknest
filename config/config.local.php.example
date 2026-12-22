@@ -1,0 +1,14 @@
+<?php
+/**
+ * Optional local/production configuration override.
+ * Copy this file to config/config.local.php (gitignored) and set your host credentials.
+ */
+
+define('DB_HOST', 'localhost');
+define('DB_PORT', '3306');
+define('DB_NAME', 'your_production_db_name');
+define('DB_USER', 'your_production_db_user');
+define('DB_PASS', 'your_production_db_password');
+
+// Optional: override BookNest subscription UPI ID
+// define('BOOKNEST_SUBSCRIPTION_UPI_ID', 'your.upi@bank');

@@ -1,0 +1,9 @@
+# Block direct public URL access to author subscription payment screenshots.
+# Authorized Admin and owning Author view proofs via view_subscription_proof.php.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
