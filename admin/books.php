@@ -99,8 +99,13 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <input type="hidden" name="book_id" value="<?= (int)$bk['id'] ?>">
 
                             <td>
-                                <div class="fw-semibold"><?= e($bk['title']) ?></div>
-                                <div class="small text-muted">by <?= e($bk['author_name']) ?> &bull; <?= e($bk['category_name']) ?></div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="<?= e(cover_url($bk['cover_image'] ?? null)) ?>" alt="" class="bn-thumb-sm">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($bk['title']) ?></div>
+                                        <div class="small text-muted">by <?= e($bk['author_name']) ?> &bull; <?= e($bk['category_name']) ?></div>
+                                    </div>
+                                </div>
                             </td>
                             <td style="width: 115px;">
                                 <?php if ($bk['ebook_price'] !== null): ?>

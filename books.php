@@ -82,9 +82,16 @@ require_once __DIR__ . '/includes/navbar.php';
 ?>
 
 <section class="bg-baby-blue border-bottom py-4">
-    <div class="container">
-        <h1 class="h3 fw-bold mb-1">Browse Books</h1>
-        <p class="text-muted mb-0">Search by title, author, or category and filter by eBook or Physical Book.</p>
+    <div class="container d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Browse Books</h1>
+            <p class="text-muted small mb-0">Search by title, author, or category and filter by eBook or Physical Book.</p>
+        </div>
+        <div class="btn-group btn-group-sm">
+            <a href="<?= e(url('books.php' . ($q !== '' || $categoryId > 0 ? '?q=' . urlencode($q) . '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === '' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">All Formats</a>
+            <a href="<?= e(url('books.php?format=ebook' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'ebook' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">eBooks</a>
+            <a href="<?= e(url('books.php?format=physical' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'physical' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">Physical Books</a>
+        </div>
     </div>
 </section>
 
@@ -92,15 +99,18 @@ require_once __DIR__ . '/includes/navbar.php';
     <div class="container">
         <form method="GET" action="<?= e(url('books.php')) ?>" class="bn-form-box mb-4 p-3">
             <div class="row g-2 align-items-end">
-                <div class="col-md-4">
+                <div class="col-lg-3 col-md-6">
                     <label for="searchInput" class="form-label small fw-semibold mb-1">Search</label>
-                    <input type="text" id="searchInput" name="q" class="form-control"
-                           placeholder="Title, author, or category..." value="<?= e($q) ?>">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="searchInput" name="q" class="form-control"
+                               placeholder="Title, author, or category..." value="<?= e($q) ?>">
+                    </div>
                 </div>
 
-                <div class="col-md-3">
+                <div class="col-lg-3 col-md-6">
                     <label for="categorySelect" class="form-label small fw-semibold mb-1">Category</label>
-                    <select id="categorySelect" name="category" class="form-select">
+                    <select id="categorySelect" name="category" class="form-select form-select-sm">
                         <option value="0">All Categories</option>
                         <?php foreach ($categories as $cat): ?>
                             <option value="<?= (int)$cat['id'] ?>" <?= $categoryId === (int)$cat['id'] ? 'selected' : '' ?>>
@@ -110,18 +120,18 @@ require_once __DIR__ . '/includes/navbar.php';
                     </select>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-lg-2 col-md-4">
                     <label for="formatSelect" class="form-label small fw-semibold mb-1">Format</label>
-                    <select id="formatSelect" name="format" class="form-select">
+                    <select id="formatSelect" name="format" class="form-select form-select-sm">
                         <option value="" <?= $format === '' ? 'selected' : '' ?>>All Formats</option>
                         <option value="ebook" <?= $format === 'ebook' ? 'selected' : '' ?>>eBook (PDF)</option>
                         <option value="physical" <?= $format === 'physical' ? 'selected' : '' ?>>Physical Book</option>
                     </select>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-lg-2 col-md-4">
                     <label for="sortSelect" class="form-label small fw-semibold mb-1">Sort By</label>
-                    <select id="sortSelect" name="sort" class="form-select">
+                    <select id="sortSelect" name="sort" class="form-select form-select-sm">
                         <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>Newest First</option>
                         <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Title (A-Z)</option>
                         <option value="price_low" <?= $sort === 'price_low' ? 'selected' : '' ?>>Price: Low to High</option>
@@ -129,8 +139,11 @@ require_once __DIR__ . '/includes/navbar.php';
                     </select>
                 </div>
 
-                <div class="col-md-1 d-grid">
-                    <button type="submit" class="btn btn-primary">Filter</button>
+                <div class="col-lg-2 col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
+                    <?php if ($q !== '' || $categoryId > 0 || $format !== '' || $sort !== 'newest'): ?>
+                        <a href="<?= e(url('books.php')) ?>" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    <?php endif; ?>
                 </div>
             </div>
         </form>

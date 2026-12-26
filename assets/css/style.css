@@ -8,18 +8,18 @@
    ========================================================================== */
 
 :root {
-  --bn-baby-blue: #D4E8FF;
+  --bn-baby-blue: #EBF2FB;
   --bn-white: #FFFFFF;
-  --bn-soft-blue: #2563B8;
-  --bn-soft-blue-hover: #1B4F99;
-  --bn-sky-accent: #5BA0EA;
-  --bn-navy: #1D3557;
-  --bn-navy-dark: #152945;
-  --bn-muted: #526882;
-  --bn-bg-subtle: #F4F9FF;
-  --bn-border: #C5DDF5;
-  --bn-shadow: 0 3px 12px rgba(29, 53, 87, 0.07);
-  --bn-shadow-hover: 0 8px 22px rgba(37, 99, 184, 0.14);
+  --bn-soft-blue: #1E56A0;
+  --bn-soft-blue-hover: #16407A;
+  --bn-sky-accent: #5B8FD9;
+  --bn-navy: #162A45;
+  --bn-navy-dark: #0F1E33;
+  --bn-muted: #5A6B82;
+  --bn-bg-subtle: #F7F9FC;
+  --bn-border: #DDE6F1;
+  --bn-shadow: 0 2px 10px rgba(22, 42, 69, 0.055);
+  --bn-shadow-hover: 0 8px 20px rgba(22, 42, 69, 0.11);
 }
 
 body {
@@ -42,11 +42,11 @@ h1, h2, h3, h4, h5, h6, .navbar-brand {
 }
 
 a {
-  color: #2563B8;
+  color: var(--bn-soft-blue);
 }
 
 a:hover {
-  color: #1B4F99;
+  color: var(--bn-soft-blue-hover);
 }
 
 /* Buttons */
@@ -192,10 +192,10 @@ a:hover {
 
 /* Top Utility Strip */
 .bn-topbar {
-  background-color: var(--bn-soft-blue);
-  color: #EAF3FF;
+  background-color: var(--bn-navy);
+  color: #DCE6F2;
   font-size: 0.78rem;
-  padding: 0.38rem 0;
+  padding: 0.4rem 0;
 }
 
 .bn-topbar a {
@@ -337,46 +337,86 @@ a:hover {
 .bn-book-card {
   background-color: var(--bn-white);
   border: 1px solid var(--bn-border);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--bn-shadow);
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .bn-book-card:hover {
+  transform: translateY(-2px);
   box-shadow: var(--bn-shadow-hover);
-  border-color: var(--bn-sky-accent);
+  border-color: #B4C9E4;
 }
 
 .bn-book-cover-wrap {
-  background-color: #ECF4FF;
+  position: relative;
+  background-color: #F2F6FB;
   border-bottom: 1px solid var(--bn-border);
-  padding: 1.1rem;
+  padding: 1.15rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 230px;
+  height: 222px;
+}
+
+.bn-cover-tag {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: var(--bn-navy);
+  border: 1px solid var(--bn-border);
 }
 
 .bn-book-cover {
-  max-height: 196px;
+  max-height: 186px;
   max-width: 100%;
   width: auto;
   object-fit: contain;
   border-radius: 3px;
-  box-shadow: 2px 5px 12px rgba(29, 53, 87, 0.18);
+  box-shadow: 2px 5px 12px rgba(22, 42, 69, 0.16);
 }
 
 .bn-book-cover-lg {
-  max-height: 370px;
+  max-height: 360px;
   width: auto;
   max-width: 100%;
   object-fit: contain;
   border-radius: 4px;
-  box-shadow: 3px 7px 18px rgba(29, 53, 87, 0.18);
+  box-shadow: 3px 8px 20px rgba(22, 42, 69, 0.16);
+}
+
+.bn-book-stage {
+  background-color: #F2F6FB;
+  border: 1px solid var(--bn-border);
+  border-radius: 10px;
+  padding: 1.75rem;
+  text-align: center;
+}
+
+.bn-meta-tile {
+  background-color: var(--bn-bg-subtle);
+  border: 1px solid var(--bn-border);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  height: 100%;
+}
+
+.bn-thumb-sm {
+  width: 40px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--bn-border);
+  flex-shrink: 0;
 }
 
 .bn-book-body {
@@ -387,24 +427,24 @@ a:hover {
 }
 
 .bn-book-category {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--bn-soft-blue);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 0.3rem;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
 }
 
 .bn-book-title {
-  font-size: 0.98rem;
+  font-size: 0.97rem;
   font-weight: 600;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.2rem;
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 2.65rem;
+  min-height: 2.62rem;
 }
 
 .bn-book-title a {
@@ -418,27 +458,58 @@ a:hover {
 }
 
 .bn-rating-row {
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   color: var(--bn-muted);
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.6rem;
+  min-height: 1.25rem;
+}
+
+.bn-rating-row .text-warning,
+.bn-star-color {
+  color: #D97706 !important;
 }
 
 .bn-price-row {
   font-variant-numeric: tabular-nums;
-  border-top: 1px solid #E5EFFB;
+  border-top: 1px solid #EAEFF6;
   padding-top: 0.65rem;
   margin-bottom: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  gap: 0.45rem;
+}
+
+.bn-price-chip {
+  background-color: var(--bn-bg-subtle);
+  border: 1px solid var(--bn-border);
+  border-radius: 6px;
+  padding: 0.35rem 0.55rem;
+}
+
+.bn-price-chip-label {
+  display: block;
+  font-size: 0.69rem;
+  color: var(--bn-muted);
+  line-height: 1.2;
+}
+
+.bn-price-chip-val {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--bn-navy);
+  line-height: 1.3;
 }
 
 .bn-format-pill {
   display: inline-block;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  padding: 0.18rem 0.55rem;
-  border-radius: 4px;
-  background-color: #DCEBFF;
+  padding: 0.2rem 0.58rem;
+  border-radius: 5px;
+  background-color: #EAF1FA;
   color: var(--bn-navy);
-  border: 1px solid #B5D4FA;
+  border: 1px solid #C6D7EC;
 }
 
 /* Category Links */
@@ -650,9 +721,9 @@ a:hover {
 
 /* Bright & Clean Footer */
 .bn-footer {
-  background-color: #E8F2FE;
+  background-color: #F1F5FA;
   color: var(--bn-navy);
-  border-top: 2px solid var(--bn-sky-accent) !important;
+  border-top: 1px solid var(--bn-border) !important;
 }
 
 .bn-footer-links li {

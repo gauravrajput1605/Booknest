@@ -122,7 +122,7 @@ require_once __DIR__ . '/includes/navbar.php';
         <div class="row g-4 align-items-start">
             <!-- Cover Column -->
             <div class="col-md-4 text-center">
-                <div class="p-4 bg-subtle-blue border rounded">
+                <div class="bn-book-stage">
                     <img src="<?= e(cover_url($book['cover_image'])) ?>" alt="<?= e($book['title']) ?>" class="bn-book-cover-lg">
                 </div>
             </div>
@@ -140,7 +140,7 @@ require_once __DIR__ . '/includes/navbar.php';
 
                 <?php if ($reviews): ?>
                     <div class="small mb-3">
-                        <span class="text-warning me-1">
+                        <span class="bn-star-color me-1">
                             <?php for ($i = 1; $i <= 5; $i++): ?>
                                 <i class="bi <?= $i <= round($avgRating) ? 'bi-star-fill' : 'bi-star' ?>"></i>
                             <?php endfor; ?>
@@ -153,11 +153,11 @@ require_once __DIR__ . '/includes/navbar.php';
                 <p class="mb-4"><?= nl2br(e($book['description'])) ?></p>
 
                 <!-- Metadata Row -->
-                <div class="row g-2 small text-muted border-top border-bottom py-3 mb-4">
-                    <div class="col-6 col-sm-3"><strong>ISBN:</strong><br><?= e($book['isbn'] ?: 'N/A') ?></div>
-                    <div class="col-6 col-sm-3"><strong>Language:</strong><br><?= e($book['language']) ?></div>
-                    <div class="col-6 col-sm-3"><strong>Pages:</strong><br><?= $book['pages'] ? (int)$book['pages'] : 'N/A' ?></div>
-                    <div class="col-6 col-sm-3"><strong>Published:</strong><br><?= $book['publication_year'] ? (int)$book['publication_year'] : date('Y') ?></div>
+                <div class="row g-2 small text-muted mb-4">
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">ISBN</strong><div class="mt-1"><?= e($book['isbn'] ?: 'N/A') ?></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Language</strong><div class="mt-1"><?= e($book['language']) ?></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Pages</strong><div class="mt-1"><?= $book['pages'] ? (int)$book['pages'] : 'N/A' ?></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Published</strong><div class="mt-1"><?= $book['publication_year'] ? (int)$book['publication_year'] : date('Y') ?></div></div></div>
                 </div>
 
                 <?php if ($purchasedEbookOrderId > 0 && !empty($book['ebook_file'])): ?>
@@ -174,7 +174,7 @@ require_once __DIR__ . '/includes/navbar.php';
 
                 <!-- Choose Format & Add to Cart -->
                 <?php if ($formats): ?>
-                    <form method="POST" action="<?= e(url('cart_action.php')) ?>" class="bn-form-box p-3 bg-subtle-blue">
+                    <form method="POST" action="<?= e(url('cart_action.php')) ?>" class="bn-form-box p-3">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="add">
                         <input type="hidden" name="book_id" value="<?= $bookId ?>">
@@ -261,7 +261,7 @@ require_once __DIR__ . '/includes/navbar.php';
                                     <strong><?= e($rev['reviewer_name']) ?></strong>
                                     <span class="small text-muted"><?= e(date('d M Y', strtotime($rev['created_at']))) ?></span>
                                 </div>
-                                <div class="text-warning small mb-1">
+                                <div class="bn-star-color small mb-1">
                                     <?php for ($i = 1; $i <= 5; $i++): ?>
                                         <i class="bi <?= $i <= (int)$rev['rating'] ? 'bi-star-fill' : 'bi-star' ?>"></i>
                                     <?php endfor; ?>
