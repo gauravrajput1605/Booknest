@@ -29,7 +29,7 @@ require_once __DIR__ . '/includes/navbar.php';
                     <li class="mb-2"><strong>Create an Author Account:</strong> Register as an author and complete your bio and pen name.</li>
                     <li class="mb-2"><strong>Submit Your Book:</strong> Upload your cover image, eBook PDF, choose formats (eBook, Physical, or Both), and set independent prices for each format.</li>
                     <li class="mb-2"><strong>Editorial Approval:</strong> Our admin team reviews the submission and approves it for publication.</li>
-                    <li class="mb-0"><strong>Track Sales &amp; Earnings:</strong> Monitor copies sold, reader reviews, and royalties from your Author Dashboard.</li>
+                    <li class="mb-0"><strong>Sell With 0% Commission:</strong> Keep 100% of your direct book sales via your own UPI QR or Cash on Delivery and dispatch parcels via India Post Speed Post.</li>
                 </ol>
             </div>
 

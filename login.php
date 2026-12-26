@@ -44,11 +44,12 @@ $pageTitle = 'Login - ' . APP_NAME;
 require_once __DIR__ . '/includes/navbar.php';
 ?>
 
-<section class="py-5">
+<section class="py-5 bg-subtle-blue">
     <div class="container">
         <div class="row justify-content-center">
             <div class="col-md-6 col-lg-5">
                 <div class="bn-form-box">
+                    <div class="bn-auth-icon"><i class="bi bi-person-lock"></i></div>
                     <h1 class="h4 fw-bold mb-1">Account Login</h1>
                     <p class="small text-muted mb-4">Sign in as a Customer, Author, or Administrator.</p>
 

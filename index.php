@@ -54,6 +54,8 @@ $stats = [
     'categories' => (int)$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn(),
 ];
 
+$spotlightBook = $featuredBooks[0] ?? $recentBooks[0] ?? null;
+
 $pageTitle = 'BookNest - Discover Books. Support Authors. Share Stories.';
 require_once __DIR__ . '/includes/navbar.php';
 ?>
@@ -61,12 +63,12 @@ require_once __DIR__ . '/includes/navbar.php';
 <!-- Hero Section -->
 <section class="bn-hero">
     <div class="container">
-        <div class="row align-items-center g-4">
+        <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-7">
-                <span class="bn-hero-eyebrow">BookNest Publishing &amp; Online Bookstore</span>
+                <span class="bn-hero-eyebrow"><i class="bi bi-award"></i> BookNest Multi-Author Bookstore &bull; 0% Commission</span>
                 <h1 class="bn-hero-title mb-3">Discover Books. Support Authors. Share Stories.</h1>
                 <p class="bn-hero-lead mb-4">
-                    Read independent textbooks, technical handbooks, and contemporary fiction. Choose instant PDF eBooks or printed paperback editions, or publish your own book directly on BookNest.
+                    Explore curated technical handbooks, study guides, and independent fiction. Get instant PDF eBooks or India Post tracked paperbacks—or publish your own books and keep 100% of your sales.
                 </p>
 
                 <!-- Quick Catalog Search -->
@@ -88,34 +90,113 @@ require_once __DIR__ . '/includes/navbar.php';
 
             <div class="col-lg-5">
                 <div class="bn-hero-panel">
-                    <h2 class="h6 fw-semibold mb-3">Why Readers &amp; Authors Choose BookNest</h2>
-                    <ul class="list-unstyled mb-3 small text-muted">
-                        <li class="mb-2 d-flex gap-2">
-                            <i class="bi bi-check2-circle text-primary mt-1"></i>
-                            <span>Instant eBook PDF access in your library right after order confirmation.</span>
-                        </li>
-                        <li class="mb-2 d-flex gap-2">
-                            <i class="bi bi-check2-circle text-primary mt-1"></i>
-                            <span>Printed physical copies with live inventory and step-by-step order tracking.</span>
-                        </li>
-                        <li class="mb-0 d-flex gap-2">
-                            <i class="bi bi-check2-circle text-primary mt-1"></i>
-                            <span>Authors manage their own eBook &amp; print prices and track royalties transparently.</span>
-                        </li>
-                    </ul>
+                    <?php if ($spotlightBook): ?>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="bn-format-pill"><i class="bi bi-bookmark-star me-1"></i>Featured Spotlight</span>
+                            <a href="<?= e(url('books.php')) ?>" class="small text-decoration-none fw-semibold">Catalog <i class="bi bi-arrow-right"></i></a>
+                        </div>
+                        <div class="d-flex gap-3 align-items-start mb-3">
+                            <a href="<?= e(url('book_details.php?id=' . (int)$spotlightBook['id'])) ?>">
+                                <img src="<?= e(cover_url($spotlightBook['cover_image'] ?? null)) ?>"
+                                     alt="<?= e($spotlightBook['title']) ?>"
+                                     class="bn-spotlight-cover">
+                            </a>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="bn-book-category mb-1"><?= e($spotlightBook['category_name']) ?></div>
+                                <h2 class="h6 fw-bold mb-1">
+                                    <a href="<?= e(url('book_details.php?id=' . (int)$spotlightBook['id'])) ?>" class="text-decoration-none text-navy">
+                                        <?= e($spotlightBook['title']) ?>
+                                    </a>
+                                </h2>
+                                <div class="small text-muted mb-2">by <?= e($spotlightBook['author_name']) ?></div>
+                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                    <?php if (!empty($spotlightBook['ebook_price'])): ?>
+                                        <span class="badge bg-primary">eBook <?= e(format_price($spotlightBook['ebook_price'])) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($spotlightBook['physical_price'])): ?>
+                                        <span class="badge bg-info">Print <?= e(format_price($spotlightBook['physical_price'])) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                                <a href="<?= e(url('book_details.php?id=' . (int)$spotlightBook['id'])) ?>" class="btn btn-soft-blue btn-sm">
+                                    View Book <i class="bi bi-arrow-right ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <h2 class="h6 fw-semibold mb-3">Why Readers &amp; Authors Choose BookNest</h2>
+                        <ul class="list-unstyled mb-3 small text-muted">
+                            <li class="mb-2 d-flex gap-2">
+                                <i class="bi bi-check2-circle text-primary mt-1"></i>
+                                <span>Instant eBook PDF access right after payment verification.</span>
+                            </li>
+                            <li class="mb-2 d-flex gap-2">
+                                <i class="bi bi-check2-circle text-primary mt-1"></i>
+                                <span>Printed physical copies with India Post Speed Post tracking.</span>
+                            </li>
+                            <li class="mb-0 d-flex gap-2">
+                                <i class="bi bi-check2-circle text-primary mt-1"></i>
+                                <span>Authors pay a simple subscription and keep 100% of direct sales.</span>
+                            </li>
+                        </ul>
+                    <?php endif; ?>
+
                     <div class="row text-center pt-3 border-top g-2 small">
                         <div class="col-4">
-                            <strong class="d-block fs-5"><?= $stats['books'] ?></strong>
-                            <span class="text-muted">Published Books</span>
+                            <strong class="d-block fs-5 text-navy"><?= $stats['books'] ?></strong>
+                            <span class="text-muted">Books</span>
                         </div>
                         <div class="col-4 border-start border-end">
-                            <strong class="d-block fs-5"><?= $stats['authors'] ?></strong>
+                            <strong class="d-block fs-5 text-navy"><?= $stats['authors'] ?></strong>
                             <span class="text-muted">Authors</span>
                         </div>
                         <div class="col-4">
-                            <strong class="d-block fs-5"><?= $stats['categories'] ?></strong>
+                            <strong class="d-block fs-5 text-navy"><?= $stats['categories'] ?></strong>
                             <span class="text-muted">Categories</span>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Platform Benefits Strip -->
+<section class="bn-trust-strip">
+    <div class="container">
+        <div class="row g-3">
+            <div class="col-6 col-lg-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="bn-feature-icon"><i class="bi bi-file-earmark-pdf"></i></span>
+                    <div>
+                        <div class="small fw-semibold">Instant eBook Access</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Download verified PDFs anytime</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="bn-feature-icon"><i class="bi bi-truck"></i></span>
+                    <div>
+                        <div class="small fw-semibold">India Post Tracked</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Speed Post tracking &amp; receipts</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="bn-feature-icon"><i class="bi bi-qr-code-scan"></i></span>
+                    <div>
+                        <div class="small fw-semibold">Direct Author UPI &amp; COD</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Pay authors directly or on delivery</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="bn-feature-icon"><i class="bi bi-award"></i></span>
+                    <div>
+                        <div class="small fw-semibold">0% Book Commission</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">Authors keep 100% of book sales</div>
                     </div>
                 </div>
             </div>
@@ -131,7 +212,7 @@ require_once __DIR__ . '/includes/navbar.php';
                 <h2 class="bn-section-heading">Featured Books</h2>
                 <p class="bn-section-sub mb-0">Handpicked titles recommended by our editorial team.</p>
             </div>
-            <a href="<?= e(url('books.php')) ?>" class="btn btn-outline-primary btn-sm">View All Books</a>
+            <a href="<?= e(url('books.php')) ?>" class="btn btn-outline-primary btn-sm">View All Books <i class="bi bi-arrow-right ms-1"></i></a>
         </div>
 
         <?php if ($featuredBooks): ?>
@@ -158,11 +239,14 @@ require_once __DIR__ . '/includes/navbar.php';
             <?php foreach ($categories as $cat): ?>
                 <div class="col-md-6 col-lg-4">
                     <a href="<?= e(url('books.php?category=' . (int)$cat['id'])) ?>" class="bn-category-link">
-                        <div>
-                            <div class="fw-semibold"><?= e($cat['name']) ?></div>
-                            <div class="small text-muted"><?= e($cat['description'] ?? '') ?></div>
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <span class="bn-feature-icon"><i class="bi bi-journal-bookmark"></i></span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-truncate"><?= e($cat['name']) ?></div>
+                                <div class="small text-muted text-truncate"><?= e($cat['description'] ?? '') ?></div>
+                            </div>
                         </div>
-                        <span class="badge bg-baby-blue text-navy border ms-2"><?= (int)$cat['book_count'] ?></span>
+                        <span class="badge bg-primary ms-2"><?= (int)$cat['book_count'] ?></span>
                     </a>
                 </div>
             <?php endforeach; ?>
@@ -178,7 +262,7 @@ require_once __DIR__ . '/includes/navbar.php';
                 <h2 class="bn-section-heading">Recently Published Books</h2>
                 <p class="bn-section-sub mb-0">Fresh releases approved for readers in eBook and paperback formats.</p>
             </div>
-            <a href="<?= e(url('books.php?sort=newest')) ?>" class="btn btn-outline-primary btn-sm">Browse Latest</a>
+            <a href="<?= e(url('books.php?sort=newest')) ?>" class="btn btn-outline-primary btn-sm">Browse Latest <i class="bi bi-arrow-right ms-1"></i></a>
         </div>
 
         <?php if ($recentBooks): ?>
@@ -207,23 +291,23 @@ require_once __DIR__ . '/includes/navbar.php';
         <div class="row g-4">
             <div class="col-md-4">
                 <div class="bn-step-item">
-                    <div class="bn-step-num">Step 01</div>
-                    <h3 class="h6 fw-semibold mb-1">Upload &amp; Set Pricing</h3>
-                    <p class="small text-muted mb-0">Submit your cover, PDF manuscript, stock count, and set separate prices for eBook and paperback editions.</p>
+                    <div class="bn-step-num"><i class="bi bi-cloud-arrow-up me-1"></i>Step 01</div>
+                    <h3 class="h6 fw-semibold mb-2">Upload &amp; Set Pricing</h3>
+                    <p class="small text-muted mb-0">Submit your cover, PDF manuscript, optional ISBN, stock count, and independent eBook &amp; paperback prices.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="bn-step-item">
-                    <div class="bn-step-num">Step 02</div>
-                    <h3 class="h6 fw-semibold mb-1">Editorial Review</h3>
-                    <p class="small text-muted mb-0">Our publishing admins verify metadata and manuscript quality before listing your book in the store.</p>
+                    <div class="bn-step-num"><i class="bi bi-patch-check me-1"></i>Step 02</div>
+                    <h3 class="h6 fw-semibold mb-2">Editorial Review</h3>
+                    <p class="small text-muted mb-0">Our publishing admins verify metadata and manuscript quality before listing your book in the public store.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="bn-step-item">
-                    <div class="bn-step-num">Step 03</div>
-                    <h3 class="h6 fw-semibold mb-1">Sell Direct With 0% Commission</h3>
-                    <p class="small text-muted mb-0">Subscribe to a simple plan and keep 100% of your book sales revenue directly via your own UPI QR or Cash on Delivery.</p>
+                    <div class="bn-step-num"><i class="bi bi-wallet2 me-1"></i>Step 03</div>
+                    <h3 class="h6 fw-semibold mb-2">Sell Direct With 0% Commission</h3>
+                    <p class="small text-muted mb-0">Subscribe to an author plan and keep 100% of your book sales via direct UPI QR or Cash on Delivery.</p>
                 </div>
             </div>
         </div>

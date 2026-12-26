@@ -71,11 +71,12 @@ $pageTitle = 'Customer Registration - ' . APP_NAME;
 require_once __DIR__ . '/includes/navbar.php';
 ?>
 
-<section class="py-5">
+<section class="py-5 bg-subtle-blue">
     <div class="container">
         <div class="row justify-content-center">
             <div class="col-md-8 col-lg-6">
                 <div class="bn-form-box">
+                    <div class="bn-auth-icon"><i class="bi bi-person-plus"></i></div>
                     <h1 class="h4 fw-bold mb-1">Customer Registration</h1>
                     <p class="small text-muted mb-4">Create a reader account to buy eBooks and physical books.</p>
 

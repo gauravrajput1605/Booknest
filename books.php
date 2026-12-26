@@ -95,7 +95,7 @@ require_once __DIR__ . '/includes/navbar.php';
     </div>
 </section>
 
-<section class="py-4">
+<section class="py-5">
     <div class="container">
         <form method="GET" action="<?= e(url('books.php')) ?>" class="bn-form-box mb-4 p-3">
             <div class="row g-2 align-items-end">

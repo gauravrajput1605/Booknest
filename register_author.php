@@ -93,11 +93,12 @@ $pageTitle = 'Author Registration - ' . APP_NAME;
 require_once __DIR__ . '/includes/navbar.php';
 ?>
 
-<section class="py-5">
+<section class="py-5 bg-subtle-blue">
     <div class="container">
         <div class="row justify-content-center">
             <div class="col-md-8 col-lg-7">
                 <div class="bn-form-box">
+                    <div class="bn-auth-icon"><i class="bi bi-pen"></i></div>
                     <h1 class="h4 fw-bold mb-1">Author Registration</h1>
                     <p class="small text-muted mb-4">Publish eBooks and physical books on BookNest and manage your own pricing.</p>
 
