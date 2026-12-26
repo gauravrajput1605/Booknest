@@ -44,8 +44,8 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
             <span class="navbar-toggler-icon"></span>
         </button>
 
-        <div class="collapse navbar-collapse" id="mainNavbar">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
+        <div class="collapse navbar-collapse gap-2" id="mainNavbar">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-2">
                 <li class="nav-item">
                     <a class="nav-link <?= $currentScript === 'index.php' ? 'active' : '' ?>" href="<?= e(url('index.php')) ?>">Home</a>
                 </li>
@@ -62,14 +62,14 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
 
             <form method="GET" action="<?= e(url('books.php')) ?>"
                   id="bnNavSearchForm"
-                  class="d-none d-lg-flex align-items-center me-2 bn-nav-search <?= $isHomePage ? 'bn-nav-search-home' : '' ?>">
+                  class="d-none d-xl-flex align-items-center me-1 bn-nav-search">
                 <div class="input-group input-group-sm">
-                    <input type="text" name="q" class="form-control" placeholder="Search books..." value="<?= e($_GET['q'] ?? '') ?>">
+                    <input type="text" name="q" class="form-control" placeholder="Search title, author, or ISBN..." value="<?= e($_GET['q'] ?? '') ?>">
                     <button type="submit" class="btn btn-outline-secondary" aria-label="Search"><i class="bi bi-search"></i></button>
                 </div>
             </form>
 
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2 bn-nav-actions">
                 <?php if (!$currentUser || $currentUser['role'] === 'customer'): ?>
                     <a href="<?= e(url('customer/cart.php')) ?>" class="btn btn-outline-primary btn-sm">
                         <i class="bi bi-cart3 me-1"></i>Cart <span class="badge bg-primary ms-1"><?= $cartCount ?></span>

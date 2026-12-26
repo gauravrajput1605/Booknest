@@ -200,18 +200,28 @@ a:hover {
 /* Navbar (Consolidated single header) */
 .bn-navbar {
   border-bottom: 1px solid var(--bn-border) !important;
-  padding-top: 0.68rem;
-  padding-bottom: 0.68rem;
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
   box-shadow: 0 1px 6px rgba(22, 42, 69, 0.04);
+}
+
+.bn-navbar .navbar-brand,
+.bn-navbar .nav-link,
+.bn-navbar .btn,
+.bn-nav-login {
+  white-space: nowrap;
+}
+
+.bn-navbar .navbar-nav {
+  flex-shrink: 0;
 }
 
 .bn-navbar .nav-link {
   color: var(--bn-navy);
   font-weight: 500;
-  font-size: 0.91rem;
-  padding: 0.42rem 0.72rem;
+  font-size: 0.9rem;
+  padding: 0.42rem 0.62rem;
   border-bottom: 2px solid transparent;
-  white-space: nowrap;
 }
 
 .bn-navbar .nav-link:hover {
@@ -225,26 +235,23 @@ a:hover {
 }
 
 .bn-nav-search {
-  width: 220px;
-  transition: opacity 0.18s ease, width 0.18s ease;
+  width: 265px;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1400px) {
+  .bn-nav-search {
+    width: 310px;
+  }
 }
 
 .bn-nav-search .form-control {
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   background-color: var(--bn-bg-subtle);
 }
 
-.bn-nav-search-home {
-  opacity: 0;
-  pointer-events: none;
-  width: 0;
-  overflow: hidden;
-}
-
-.bn-nav-search-home.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  width: 210px;
+.bn-nav-actions {
+  flex-shrink: 0;
 }
 
 .bn-nav-login {
@@ -252,7 +259,7 @@ a:hover {
   font-weight: 600;
   font-size: 0.86rem;
   text-decoration: none;
-  padding: 0.35rem 0.55rem;
+  padding: 0.35rem 0.45rem;
 }
 
 .bn-nav-login:hover {
@@ -528,6 +535,20 @@ a:hover {
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 12px;
   padding: 1.4rem;
+}
+
+.bn-btn-amber {
+  background-color: #F59E0B !important;
+  border-color: #F59E0B !important;
+  color: #0F1E33 !important;
+  font-weight: 700;
+}
+
+.bn-btn-amber:hover,
+.bn-btn-amber:focus {
+  background-color: #FBBF24 !important;
+  border-color: #FBBF24 !important;
+  color: #0F1E33 !important;
 }
 
 /* Clean Section Rhythm */

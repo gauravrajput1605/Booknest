@@ -48,13 +48,6 @@ $catStmt = $pdo->query("
 ");
 $categories = $catStmt->fetchAll();
 
-// Platform overview counts
-$stats = [
-    'books'      => (int)$pdo->query("SELECT COUNT(*) FROM books WHERE status = 'approved'")->fetchColumn(),
-    'authors'    => (int)$pdo->query("SELECT COUNT(*) FROM authors")->fetchColumn(),
-    'categories' => (int)$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn(),
-];
-
 $spotlightBook = $featuredBooks[0] ?? $recentBooks[0] ?? null;
 
 $pageTitle = 'BookNest - Discover Books. Support Authors. Share Stories.';
@@ -91,8 +84,8 @@ require_once __DIR__ . '/includes/navbar.php';
                     <a href="<?= e(url('books.php')) ?>" class="btn btn-primary px-4 py-2">
                         <i class="bi bi-book me-2"></i>Explore All Books
                     </a>
-                    <a href="#publish-band" class="small fw-semibold text-decoration-none">
-                        Are you an author? Keep 100% of sales <i class="bi bi-arrow-down-short"></i>
+                    <a href="#categories-section" class="small fw-semibold text-decoration-none">
+                        Browse by Subject <i class="bi bi-arrow-down-short"></i>
                     </a>
                 </div>
             </div>
@@ -242,8 +235,8 @@ require_once __DIR__ . '/includes/navbar.php';
                 <div class="d-flex align-items-center gap-3">
                     <span class="bn-feature-icon bn-feature-icon-amber"><i class="bi bi-qr-code-scan"></i></span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">Direct UPI / COD</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">Pay online or Cash on Delivery</div>
+                        <div class="fw-semibold" style="font-size: 0.9rem;">Direct Author UPI &amp; COD</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">Pay authors directly or on delivery</div>
                     </div>
                 </div>
             </div>
@@ -296,7 +289,7 @@ require_once __DIR__ . '/includes/navbar.php';
 </section>
 
 <!-- Popular Categories Section -->
-<section class="bn-section bn-section-alt">
+<section id="categories-section" class="bn-section bn-section-alt">
     <div class="container">
         <div class="mb-4">
             <h2 class="bn-section-heading">Popular Categories</h2>
@@ -314,7 +307,7 @@ require_once __DIR__ . '/includes/navbar.php';
                                 <div class="small text-muted text-truncate"><?= e($cat['description'] ?? '') ?></div>
                             </div>
                         </div>
-                        <span class="badge bg-primary ms-2"><?= (int)$cat['book_count'] ?></span>
+                        <span class="bn-format-pill ms-2 flex-shrink-0">Browse <i class="bi bi-arrow-right ms-1"></i></span>
                     </a>
                 </div>
             <?php endforeach; ?>
@@ -377,7 +370,7 @@ require_once __DIR__ . '/includes/navbar.php';
                     </div>
                 </div>
 
-                <a href="<?= e(url('register_author.php')) ?>" class="btn btn-light fw-semibold px-4">
+                <a href="<?= e(url('register_author.php')) ?>" class="btn bn-btn-amber px-4">
                     <i class="bi bi-pen me-2"></i>Register as an Author
                 </a>
             </div>
@@ -396,7 +389,7 @@ require_once __DIR__ . '/includes/navbar.php';
                         </div>
                         <div class="col-6">
                             <label for="bnCalcCopies" class="form-label small mb-1" style="color: #DCE6F2;">Monthly Copies Sold</label>
-                            <input type="number" id="bnCalcCopies" class="form-control form-control-sm" value="40" min="1" max="5000" step="5">
+                            <input type="number" id="bnCalcCopies" class="form-control form-control-sm" value="50" min="1" max="5000" step="5">
                         </div>
                     </div>
 
@@ -404,19 +397,19 @@ require_once __DIR__ . '/includes/navbar.php';
                         <div class="col-6">
                             <div class="p-3 rounded" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);">
                                 <div class="small" style="color: #CBD7E8;">Typical Store (70%)</div>
-                                <div class="fs-5 fw-bold text-white" id="bnCalcOtherNet">₹7,000</div>
+                                <div class="fs-5 fw-bold text-white" id="bnCalcOtherNet">₹8,750</div>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-3 rounded" style="background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(110, 231, 183, 0.4);">
                                 <div class="small" style="color: #6EE7B7;">BookNest Net (After ₹199 plan)</div>
-                                <div class="fs-5 fw-bold text-white" id="bnCalcBnNet">₹9,801</div>
+                                <div class="fs-5 fw-bold text-white" id="bnCalcBnNet">₹12,301</div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="mt-3 text-center small" style="color: #FBBF6A;">
-                        You keep <strong id="bnCalcSaved">₹2,801</strong> extra every month on BookNest.
+                    <div class="mt-3 text-center small" id="bnCalcSummary" style="color: #FBBF6A;">
+                        You keep <strong>₹3,551</strong> extra every month on BookNest.
                     </div>
                 </div>
             </div>

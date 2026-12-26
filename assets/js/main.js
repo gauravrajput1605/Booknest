@@ -320,18 +320,30 @@ document.addEventListener('DOMContentLoaded', function () {
   const calcCopies = document.getElementById('bnCalcCopies');
   const calcOther = document.getElementById('bnCalcOtherNet');
   const calcBn = document.getElementById('bnCalcBnNet');
-  const calcSaved = document.getElementById('bnCalcSaved');
-  if (calcPrice && calcCopies && calcOther && calcBn && calcSaved) {
+  const calcSummary = document.getElementById('bnCalcSummary');
+  if (calcPrice && calcCopies && calcOther && calcBn && calcSummary) {
+    function formatInr(amount) {
+      return (amount < 0 ? '-₹' : '₹') + Math.abs(amount).toLocaleString('en-IN');
+    }
     function updatePayoutCalc() {
       const price = Math.max(0, parseFloat(calcPrice.value || '0'));
       const copies = Math.max(0, parseInt(calcCopies.value || '0', 10));
       const gross = price * copies;
       const otherNet = Math.round(gross * 0.70);
-      const bnNet = Math.max(0, Math.round(gross - 199));
-      const extra = Math.max(0, bnNet - otherNet);
-      calcOther.textContent = '₹' + otherNet.toLocaleString('en-IN');
-      calcBn.textContent = '₹' + bnNet.toLocaleString('en-IN');
-      calcSaved.textContent = '₹' + extra.toLocaleString('en-IN');
+      const bnNet = Math.round(gross - 199);
+      const extra = bnNet - otherNet;
+      const breakEvenCopies = price > 0 ? Math.ceil(199 / (price * 0.30)) : 0;
+
+      calcOther.textContent = formatInr(otherNet);
+      calcBn.textContent = formatInr(bnNet);
+
+      if (extra > 0) {
+        calcSummary.innerHTML = 'You keep <strong>' + formatInr(extra) + '</strong> extra every month on BookNest.';
+      } else if (breakEvenCopies > 0) {
+        calcSummary.innerHTML = 'Break-even is just <strong>' + breakEvenCopies + ' copies/month</strong> &mdash; every sale after that keeps 30% more.';
+      } else {
+        calcSummary.textContent = 'Enter a book price to compare monthly payouts.';
+      }
     }
     calcPrice.addEventListener('input', updatePayoutCalc);
     calcCopies.addEventListener('input', updatePayoutCalc);
