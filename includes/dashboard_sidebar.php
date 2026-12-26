@@ -97,7 +97,7 @@ if ($role === 'customer') {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="<?= e(url('assets/css/style.css')) ?>" rel="stylesheet">
+    <link href="<?= e(url('assets/css/style.css')) ?>?v=<?= @filemtime(ROOT_PATH . '/assets/css/style.css') ?: 1 ?>" rel="stylesheet">
 </head>
 <body class="bn-dashboard-body">
 
@@ -111,7 +111,7 @@ if ($role === 'customer') {
                 <span class="bn-logo-mark"><i class="bi bi-book-half"></i></span>
                 <span>BookNest</span>
             </a>
-            <span class="badge bg-baby-blue text-navy border ms-1 d-none d-sm-inline"><?= e(ucfirst($role)) ?> Panel</span>
+            <span class="bn-format-pill ms-1 d-none d-sm-inline"><?= e(ucfirst($role)) ?> Panel</span>
         </div>
 
         <div class="d-flex align-items-center gap-2">
@@ -134,9 +134,9 @@ if ($role === 'customer') {
                     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#dashboardSidebar" aria-label="Close"></button>
                 </div>
                 <div class="offcanvas-body flex-column p-3">
-                    <div class="mb-3 pb-2 border-bottom">
-                        <div class="fw-semibold small"><?= e($user['name']) ?></div>
-                        <div class="text-muted" style="font-size: 0.78rem;"><?= e($user['email']) ?></div>
+                    <div class="bn-sidebar-user">
+                        <div class="fw-semibold small text-navy text-truncate"><?= e($user['name']) ?></div>
+                        <div class="text-muted text-truncate" style="font-size: 0.77rem;"><?= e($user['email']) ?></div>
                     </div>
                     <nav class="nav flex-column gap-1 w-100">
                         <?php foreach ($menus as $item): ?>
