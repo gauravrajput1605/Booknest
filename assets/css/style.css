@@ -516,6 +516,17 @@ a:hover {
 }
 
 @media (min-width: 992px) {
+  .bn-sidebar-col {
+    width: 252px;
+    flex: 0 0 252px;
+    max-width: 252px;
+  }
+
+  .bn-main-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .bn-sidebar {
     min-height: calc(100vh - 58px);
     position: sticky;
@@ -533,14 +544,39 @@ a:hover {
 
 .bn-sidebar-link {
   color: var(--bn-navy);
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 500;
-  padding: 0.54rem 0.82rem;
+  padding: 0.52rem 0.78rem;
   border-radius: 6px;
   display: flex;
   align-items: center;
-  gap: 0.1rem;
+  justify-content: space-between;
+  gap: 0.45rem;
+  white-space: nowrap;
   transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.bn-sidebar-link-main {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bn-sidebar-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background-color: #E3EFFC;
+  color: var(--bn-navy);
+  flex-shrink: 0;
+}
+
+.bn-sidebar-link.active .bn-sidebar-badge {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: var(--bn-white);
 }
 
 .bn-sidebar-link:hover {
@@ -798,4 +834,40 @@ a:hover {
   border-radius: 10px;
   border: 1px solid var(--bn-border);
   box-shadow: var(--bn-shadow-hover);
+}
+
+/* Standardize inline code, filter button bars, and form controls */
+code {
+  color: var(--bn-navy);
+  background-color: #EFF5FC;
+  border: 1px solid #D3E4F8;
+  padding: 0.1rem 0.38rem;
+  border-radius: 4px;
+  font-size: 0.84em;
+}
+
+.btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.btn-group > .btn {
+  border-radius: 6px !important;
+  margin-left: 0 !important;
+}
+
+.input-group-text {
+  background-color: #EEF5FD;
+  border-color: #B4D0EE;
+  color: var(--bn-navy);
+}
+
+.form-check-input:checked {
+  background-color: var(--bn-soft-blue);
+  border-color: var(--bn-soft-blue);
+}
+
+.bn-dashboard-body main h1.h4 {
+  letter-spacing: -0.015em;
 }

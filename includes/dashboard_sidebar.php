@@ -21,9 +21,9 @@ if ($role === 'customer') {
     $menus = [
         ['key' => 'dashboard',     'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('customer/dashboard.php')],
         ['key' => 'browse',        'label' => 'Browse Books', 'icon' => 'bi-search', 'href' => url('books.php')],
-        ['key' => 'cart',          'label' => 'My Cart' . ($cartCount > 0 ? " ($cartCount)" : ''), 'icon' => 'bi-cart3', 'href' => url('customer/cart.php')],
+        ['key' => 'cart',          'label' => 'My Cart', 'badge' => $cartCount, 'icon' => 'bi-cart3', 'href' => url('customer/cart.php')],
         ['key' => 'orders',        'label' => 'My Orders', 'icon' => 'bi-bag-check', 'href' => url('customer/orders.php')],
-        ['key' => 'notifications', 'label' => 'Notifications' . ($unreadNotifs > 0 ? " ($unreadNotifs)" : ''), 'icon' => 'bi-bell', 'href' => url('customer/notifications.php')],
+        ['key' => 'notifications', 'label' => 'Notifications', 'badge' => $unreadNotifs, 'icon' => 'bi-bell', 'href' => url('customer/notifications.php')],
         ['key' => 'ebooks',        'label' => 'Purchased eBooks', 'icon' => 'bi-file-earmark-pdf', 'href' => url('customer/ebooks.php')],
         ['key' => 'profile',       'label' => 'My Profile', 'icon' => 'bi-person-gear', 'href' => url('customer/profile.php')],
     ];
@@ -58,8 +58,8 @@ if ($role === 'customer') {
     $menus = [
         ['key' => 'dashboard',    'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('author/dashboard.php')],
         ['key' => 'subscription', 'label' => 'Subscription', 'icon' => 'bi-award', 'href' => url('author/subscription.php')],
-        ['key' => 'orders',       'label' => 'Customer Orders' . ($pendingOrderCount > 0 ? " ($pendingOrderCount)" : ''), 'icon' => 'bi-box-seam', 'href' => url('author/orders.php')],
-        ['key' => 'shipping',     'label' => 'India Post Shipping' . ($readyToShipCount > 0 ? " ($readyToShipCount)" : ''), 'icon' => 'bi-truck', 'href' => url('author/shipping.php')],
+        ['key' => 'orders',       'label' => 'Customer Orders', 'badge' => $pendingOrderCount, 'icon' => 'bi-box-seam', 'href' => url('author/orders.php')],
+        ['key' => 'shipping',     'label' => 'India Post Shipping', 'badge' => $readyToShipCount, 'icon' => 'bi-truck', 'href' => url('author/shipping.php')],
         ['key' => 'submit_book',  'label' => 'Submit New Book', 'icon' => 'bi-plus-square', 'href' => url('author/submit_book.php')],
         ['key' => 'books',        'label' => 'My Books & Prices', 'icon' => 'bi-journal-bookmark', 'href' => url('author/books.php')],
         ['key' => 'sales',        'label' => 'Sales History', 'icon' => 'bi-graph-up', 'href' => url('author/sales.php')],
@@ -72,13 +72,13 @@ if ($role === 'customer') {
     $pendingSubCount = (int)$pdo->query("SELECT COUNT(*) FROM author_subscriptions WHERE status = 'pending'")->fetchColumn();
     $menus = [
         ['key' => 'dashboard',   'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('admin/dashboard.php')],
-        ['key' => 'reports',     'label' => 'Subscriptions & Reports' . ($pendingSubCount > 0 ? " ($pendingSubCount)" : ''), 'icon' => 'bi-award', 'href' => url('admin/reports.php')],
-        ['key' => 'submissions', 'label' => 'Book Approvals' . ($pendingCount > 0 ? " ($pendingCount)" : ''), 'icon' => 'bi-check2-square', 'href' => url('admin/submissions.php')],
+        ['key' => 'reports',     'label' => 'Subscriptions & Reports', 'badge' => $pendingSubCount, 'icon' => 'bi-award', 'href' => url('admin/reports.php')],
+        ['key' => 'submissions', 'label' => 'Book Approvals', 'badge' => $pendingCount, 'icon' => 'bi-check2-square', 'href' => url('admin/submissions.php')],
         ['key' => 'books',       'label' => 'Manage Books & Stock', 'icon' => 'bi-book', 'href' => url('admin/books.php')],
         ['key' => 'categories',  'label' => 'Categories', 'icon' => 'bi-tags', 'href' => url('admin/categories.php')],
         ['key' => 'orders',      'label' => 'Orders', 'icon' => 'bi-box-seam', 'href' => url('admin/orders.php')],
         ['key' => 'shipping',    'label' => 'India Post Shipments', 'icon' => 'bi-truck', 'href' => url('admin/shipping.php')],
-        ['key' => 'payments',    'label' => 'Customer Payments' . ($flaggedPayCount > 0 ? " ($flaggedPayCount)" : ''), 'icon' => 'bi-credit-card', 'href' => url('admin/payments.php')],
+        ['key' => 'payments',    'label' => 'Customer Payments', 'badge' => $flaggedPayCount, 'icon' => 'bi-credit-card', 'href' => url('admin/payments.php')],
         ['key' => 'customers',   'label' => 'Customers', 'icon' => 'bi-people', 'href' => url('admin/customers.php')],
         ['key' => 'authors',     'label' => 'Authors', 'icon' => 'bi-pen', 'href' => url('admin/authors.php')],
         ['key' => 'reviews',     'label' => 'Reviews', 'icon' => 'bi-chat-square-text', 'href' => url('admin/reviews.php')],
@@ -142,8 +142,13 @@ if ($role === 'customer') {
                         <?php foreach ($menus as $item): ?>
                             <a href="<?= e($item['href']) ?>"
                                class="nav-link bn-sidebar-link <?= $activeMenu === $item['key'] ? 'active' : '' ?>">
-                                <i class="bi <?= e($item['icon']) ?> me-2"></i>
-                                <span><?= e($item['label']) ?></span>
+                                <span class="bn-sidebar-link-main">
+                                    <i class="bi <?= e($item['icon']) ?> me-2"></i>
+                                    <span class="text-truncate"><?= e($item['label']) ?></span>
+                                </span>
+                                <?php if (!empty($item['badge']) && (int)$item['badge'] > 0): ?>
+                                    <span class="bn-sidebar-badge"><?= (int)$item['badge'] ?></span>
+                                <?php endif; ?>
                             </a>
                         <?php endforeach; ?>
                     </nav>
@@ -152,5 +157,5 @@ if ($role === 'customer') {
         </aside>
 
         <!-- Main Dashboard Content Area -->
-        <main class="col-lg-10 ms-sm-auto px-3 px-md-4 py-4">
+        <main class="col-lg-10 bn-main-col px-3 px-md-4 py-4">
             <?= render_flashes() ?>
