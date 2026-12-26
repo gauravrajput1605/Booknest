@@ -201,4 +201,140 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     updateSubPlanUI();
   }
+
+  // 5. Sticky header compact search reveal on homepage scroll
+  const homeNavSearch = document.getElementById('bnNavSearchForm');
+  if (homeNavSearch && homeNavSearch.classList.contains('bn-nav-search-home')) {
+    function toggleNavSearchOnScroll() {
+      homeNavSearch.classList.toggle('is-visible', window.scrollY > 240);
+    }
+    window.addEventListener('scroll', toggleNavSearchOnScroll, { passive: true });
+    toggleNavSearchOnScroll();
+  }
+
+  // 6. Hero Spotlight format toggle
+  const spotFormatBtns = document.querySelectorAll('.bn-spot-format-btn');
+  const spotFormatInput = document.getElementById('bnSpotFormatInput');
+  const spotPriceText = document.getElementById('bnSpotPriceText');
+  if (spotFormatBtns.length > 0) {
+    spotFormatBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        spotFormatBtns.forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        if (spotFormatInput) spotFormatInput.value = btn.getAttribute('data-format') || 'ebook';
+        if (spotPriceText) spotPriceText.textContent = btn.getAttribute('data-price') || '';
+      });
+    });
+  }
+
+  // 7. Homepage Category Tabs filtering
+  const catTabBtns = document.querySelectorAll('#bnHomeCatTabs .bn-cat-tab');
+  const catalogItems = document.querySelectorAll('#bnHomeCatalogGrid .bn-catalog-item');
+  const catEmptyMsg = document.getElementById('bnHomeCatEmpty');
+  if (catTabBtns.length > 0 && catalogItems.length > 0) {
+    catTabBtns.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        catTabBtns.forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        const chosenCat = tab.getAttribute('data-cat') || 'all';
+        let visibleCount = 0;
+        catalogItems.forEach(function (item) {
+          const itemCat = item.getAttribute('data-category-id');
+          const show = (chosenCat === 'all' || chosenCat === itemCat);
+          item.classList.toggle('d-none', !show);
+          if (show) visibleCount++;
+        });
+        if (catEmptyMsg) catEmptyMsg.classList.toggle('d-none', visibleCount > 0);
+      });
+    });
+  }
+
+  // 8. Save / Bookmark Book buttons (persisted in localStorage)
+  let savedBookIds = [];
+  try {
+    savedBookIds = JSON.parse(localStorage.getItem('bn_saved_books') || '[]');
+    if (!Array.isArray(savedBookIds)) savedBookIds = [];
+  } catch (e) {
+    savedBookIds = [];
+  }
+  document.querySelectorAll('.bn-card-save-btn').forEach(function (btn) {
+    const bid = btn.getAttribute('data-book-id');
+    function syncBookmarkIcon() {
+      const isSaved = savedBookIds.indexOf(bid) !== -1;
+      btn.classList.toggle('saved', isSaved);
+      const ic = btn.querySelector('i');
+      if (ic) ic.className = isSaved ? 'bi bi-bookmark-fill' : 'bi bi-bookmark';
+      btn.title = isSaved ? 'Saved in bookmarks' : 'Save book for later';
+    }
+    syncBookmarkIcon();
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = savedBookIds.indexOf(bid);
+      if (idx === -1) savedBookIds.push(bid);
+      else savedBookIds.splice(idx, 1);
+      try {
+        localStorage.setItem('bn_saved_books', JSON.stringify(savedBookIds));
+      } catch (err) {}
+      syncBookmarkIcon();
+    });
+  });
+
+  // 9. Look Inside Sample Preview Modal
+  const previewModalEl = document.getElementById('bnPreviewModal');
+  if (previewModalEl) {
+    document.querySelectorAll('.bn-look-inside-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const title = btn.getAttribute('data-title') || '';
+        const author = btn.getAttribute('data-author') || '';
+        const category = btn.getAttribute('data-category') || 'Preview';
+        const cover = btn.getAttribute('data-cover') || '';
+        const desc = btn.getAttribute('data-desc') || '';
+        const meta = btn.getAttribute('data-meta') || '';
+        const priceNote = btn.getAttribute('data-price-note') || '';
+        const detailsUrl = btn.getAttribute('data-url') || '#';
+
+        const titleEl = document.getElementById('bnPreviewModalTitle');
+        const catEl = document.getElementById('bnPreviewCategory');
+        const coverEl = document.getElementById('bnPreviewCover');
+        const metaEl = document.getElementById('bnPreviewMeta');
+        const authorEl = document.getElementById('bnPreviewAuthor');
+        const descEl = document.getElementById('bnPreviewDesc');
+        const priceEl = document.getElementById('bnPreviewPriceNote');
+        const linkEl = document.getElementById('bnPreviewDetailsLink');
+
+        if (titleEl) titleEl.textContent = title;
+        if (catEl) catEl.textContent = category;
+        if (coverEl) { coverEl.src = cover; coverEl.alt = title; }
+        if (metaEl) metaEl.textContent = meta;
+        if (authorEl) authorEl.textContent = author;
+        if (descEl) descEl.textContent = desc;
+        if (priceEl) priceEl.textContent = priceNote;
+        if (linkEl) linkEl.href = detailsUrl;
+      });
+    });
+  }
+
+  // 10. Author Payout Calculator (0% Commission vs 30% Platform Cut)
+  const calcPrice = document.getElementById('bnCalcPrice');
+  const calcCopies = document.getElementById('bnCalcCopies');
+  const calcOther = document.getElementById('bnCalcOtherNet');
+  const calcBn = document.getElementById('bnCalcBnNet');
+  const calcSaved = document.getElementById('bnCalcSaved');
+  if (calcPrice && calcCopies && calcOther && calcBn && calcSaved) {
+    function updatePayoutCalc() {
+      const price = Math.max(0, parseFloat(calcPrice.value || '0'));
+      const copies = Math.max(0, parseInt(calcCopies.value || '0', 10));
+      const gross = price * copies;
+      const otherNet = Math.round(gross * 0.70);
+      const bnNet = Math.max(0, Math.round(gross - 199));
+      const extra = Math.max(0, bnNet - otherNet);
+      calcOther.textContent = '₹' + otherNet.toLocaleString('en-IN');
+      calcBn.textContent = '₹' + bnNet.toLocaleString('en-IN');
+      calcSaved.textContent = '₹' + extra.toLocaleString('en-IN');
+    }
+    calcPrice.addEventListener('input', updatePayoutCalc);
+    calcCopies.addEventListener('input', updatePayoutCalc);
+    updatePayoutCalc();
+  }
 });

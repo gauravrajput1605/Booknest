@@ -32,14 +32,7 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
 </head>
 <body class="d-flex flex-column min-vh-100">
 
-<!-- Subtle Bookstore Info Strip -->
-<div class="bn-topbar d-none d-md-block">
-    <div class="container d-flex justify-content-between align-items-center">
-        <span>Independent Book Publishing &amp; Online Bookstore &bull; eBooks &amp; Printed Editions</span>
-        <span>Need help? <a href="<?= e(url('contact.php')) ?>">support@booknest.local</a></span>
-    </div>
-</div>
-
+<?php $isHomePage = ($currentScript === 'index.php'); ?>
 <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top bn-navbar">
     <div class="container">
         <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="<?= e(url('index.php')) ?>">
@@ -60,23 +53,34 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
                     <a class="nav-link <?= $currentScript === 'books.php' || $currentScript === 'book_details.php' ? 'active' : '' ?>" href="<?= e(url('books.php')) ?>">Browse Books</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link <?= $currentScript === 'about.php' ? 'active' : '' ?>" href="<?= e(url('about.php')) ?>">About Us</a>
+                    <a class="nav-link <?= $currentScript === 'about.php' ? 'active' : '' ?>" href="<?= e(url('about.php')) ?>">About</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link <?= $currentScript === 'contact.php' ? 'active' : '' ?>" href="<?= e(url('contact.php')) ?>">Contact Us</a>
+                    <a class="nav-link <?= $currentScript === 'contact.php' ? 'active' : '' ?>" href="<?= e(url('contact.php')) ?>">Contact</a>
                 </li>
             </ul>
 
+            <form method="GET" action="<?= e(url('books.php')) ?>"
+                  id="bnNavSearchForm"
+                  class="d-none d-lg-flex align-items-center me-2 bn-nav-search <?= $isHomePage ? 'bn-nav-search-home' : '' ?>">
+                <div class="input-group input-group-sm">
+                    <input type="text" name="q" class="form-control" placeholder="Search books..." value="<?= e($_GET['q'] ?? '') ?>">
+                    <button type="submit" class="btn btn-outline-secondary" aria-label="Search"><i class="bi bi-search"></i></button>
+                </div>
+            </form>
+
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if (!$currentUser || $currentUser['role'] === 'customer'): ?>
+                    <a href="<?= e(url('customer/cart.php')) ?>" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-cart3 me-1"></i>Cart <span class="badge bg-primary ms-1"><?= $cartCount ?></span>
+                    </a>
+                <?php endif; ?>
+
                 <button type="button" id="bnThemeToggle" class="btn btn-outline-secondary btn-sm bn-theme-toggle" title="Switch to Dark Mode" aria-label="Toggle dark mode">
                     <i class="bi bi-moon-stars" id="bnThemeIcon"></i>
                 </button>
+
                 <?php if ($currentUser): ?>
-                    <?php if ($currentUser['role'] === 'customer'): ?>
-                        <a href="<?= e(url('customer/cart.php')) ?>" class="btn btn-outline-primary btn-sm">
-                            <i class="bi bi-cart3 me-1"></i>Cart<?php if ($cartCount > 0): ?> <span class="badge bg-primary ms-1"><?= $cartCount ?></span><?php endif; ?>
-                        </a>
-                    <?php endif; ?>
                     <div class="dropdown">
                         <button class="btn btn-primary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-person-circle me-1"></i><?= e($currentUser['name']) ?>
@@ -108,9 +112,9 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
                         </ul>
                     </div>
                 <?php else: ?>
-                    <a href="<?= e(url('login.php')) ?>" class="btn btn-outline-primary btn-sm">Login</a>
+                    <a href="<?= e(url('login.php')) ?>" class="bn-nav-login">Login</a>
+                    <a href="<?= e(url('register_author.php')) ?>" class="btn btn-outline-secondary btn-sm">Become an Author</a>
                     <a href="<?= e(url('register_customer.php')) ?>" class="btn btn-primary btn-sm">Register</a>
-                    <a href="<?= e(url('register_author.php')) ?>" class="btn btn-soft-blue btn-sm">Become an Author</a>
                 <?php endif; ?>
             </div>
         </div>

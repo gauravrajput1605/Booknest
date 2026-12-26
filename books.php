@@ -7,8 +7,9 @@ $q = trim((string)($_GET['q'] ?? ''));
 $categoryId = (int)($_GET['category'] ?? 0);
 $format = trim((string)($_GET['format'] ?? ''));
 $sort = trim((string)($_GET['sort'] ?? 'newest'));
+$maxPrice = isset($_GET['max_price']) && (float)$_GET['max_price'] > 0 ? (float)$_GET['max_price'] : 0;
 
-if (!in_array($format, ['', 'ebook', 'physical'], true)) {
+if (!in_array($format, ['', 'ebook', 'physical', 'both'], true)) {
     $format = '';
 }
 
@@ -30,12 +31,18 @@ if ($categoryId > 0) {
     $params[] = $categoryId;
 }
 
-$having = '';
+$havingClauses = [];
 if ($format === 'ebook') {
-    $having = "HAVING ebook_price IS NOT NULL";
+    $havingClauses[] = "ebook_price IS NOT NULL";
 } elseif ($format === 'physical') {
-    $having = "HAVING physical_price IS NOT NULL";
+    $havingClauses[] = "physical_price IS NOT NULL";
+} elseif ($format === 'both') {
+    $havingClauses[] = "(ebook_price IS NOT NULL AND physical_price IS NOT NULL)";
 }
+if ($maxPrice > 0) {
+    $havingClauses[] = "(COALESCE(ebook_price, 999999) <= " . (float)$maxPrice . " OR COALESCE(physical_price, 999999) <= " . (float)$maxPrice . ")";
+}
+$having = $havingClauses ? ('HAVING ' . implode(' AND ', $havingClauses)) : '';
 
 $orderBy = "ORDER BY b.published_at DESC, b.id DESC";
 if ($sort === 'title_asc') {
@@ -47,7 +54,8 @@ if ($sort === 'title_asc') {
 }
 
 $sql = "
-    SELECT b.id, b.title, b.slug, b.cover_image, b.published_at,
+    SELECT b.id, b.title, b.slug, b.description, b.isbn, b.language, b.pages, b.publication_year,
+           b.cover_image, b.published_at, b.category_id,
            a.pen_name AS author_name,
            c.name AS category_name,
            MAX(CASE WHEN bf.format_type = 'ebook' AND bf.is_available = 1 THEN bp.price END) AS ebook_price,
@@ -126,6 +134,7 @@ require_once __DIR__ . '/includes/navbar.php';
                         <option value="" <?= $format === '' ? 'selected' : '' ?>>All Formats</option>
                         <option value="ebook" <?= $format === 'ebook' ? 'selected' : '' ?>>eBook (PDF)</option>
                         <option value="physical" <?= $format === 'physical' ? 'selected' : '' ?>>Physical Book</option>
+                        <option value="both" <?= $format === 'both' ? 'selected' : '' ?>>Print + eBook Bundle</option>
                     </select>
                 </div>
 
@@ -148,9 +157,14 @@ require_once __DIR__ . '/includes/navbar.php';
             </div>
         </form>
 
-        <div class="d-flex justify-content-between align-items-center mb-3 small text-muted">
-            <span>Showing <strong><?= count($books) ?></strong> published <?= count($books) === 1 ? 'book' : 'books' ?></span>
-            <?php if ($q !== '' || $categoryId > 0 || $format !== ''): ?>
+        <div class="d-flex justify-content-between align-items-center mb-3 small text-muted flex-wrap gap-2">
+            <span>
+                Showing <strong><?= count($books) ?></strong> published <?= count($books) === 1 ? 'book' : 'books' ?>
+                <?php if ($maxPrice > 0): ?>
+                    under <strong><?= e(format_price($maxPrice)) ?></strong>
+                <?php endif; ?>
+            </span>
+            <?php if ($q !== '' || $categoryId > 0 || $format !== '' || $maxPrice > 0): ?>
                 <a href="<?= e(url('books.php')) ?>" class="text-decoration-none">Clear Filters</a>
             <?php endif; ?>
         </div>
