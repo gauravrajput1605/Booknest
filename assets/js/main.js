@@ -3,6 +3,39 @@
  */
 
 document.addEventListener('DOMContentLoaded', function () {
+  // 0. Dark / Light mode toggle
+  const themeToggleBtn = document.getElementById('bnThemeToggle');
+  const themeIcon = document.getElementById('bnThemeIcon');
+
+  function applyThemeUI(theme) {
+    document.documentElement.setAttribute('data-bn-theme', theme);
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    if (themeIcon) {
+      themeIcon.className = theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon-stars';
+    }
+    if (themeToggleBtn) {
+      themeToggleBtn.title = theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+    }
+  }
+
+  try {
+    const savedTheme = localStorage.getItem('bn_theme') === 'dark' ? 'dark' : 'light';
+    applyThemeUI(savedTheme);
+  } catch (e) {
+    applyThemeUI('light');
+  }
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', function () {
+      const current = document.documentElement.getAttribute('data-bn-theme') === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('bn_theme', next);
+      } catch (e) {}
+      applyThemeUI(next);
+    });
+  }
+
   // 1. Format selector on Book Details page
   const formatRadios = document.querySelectorAll('input[name="format_type"]');
   if (formatRadios.length > 0) {
