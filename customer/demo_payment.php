@@ -179,10 +179,10 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     Payment Method: <strong>Demo UPI</strong> &bull; Order #<?= e($session['order_number']) ?>
                 </p>
 
-                <!-- Non-scannable Simulated Demo QR-Style Display -->
+                <!-- Demo QR-Style Display -->
                 <div class="p-3 rounded border bg-subtle-blue d-inline-block mb-3" style="max-width: 260px;">
-                    <div class="small fw-bold text-danger mb-2">SIMULATED DEMO QR &mdash; NOT FOR REAL PAYMENT</div>
-                    <svg width="170" height="170" viewBox="0 0 170 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Simulated non-scannable demo QR" style="background:#FFFFFF;border:2px dashed #5284C9;border-radius:8px;padding:8px;">
+                    <div class="small fw-semibold text-navy mb-2">Demo QR Code</div>
+                    <svg width="170" height="170" viewBox="0 0 170 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Demo QR Code" style="background:#FFFFFF;border:1.5px solid #C2D3E8;border-radius:8px;padding:8px;">
                         <rect x="10" y="10" width="38" height="38" fill="none" stroke="#162A45" stroke-width="5"/>
                         <rect x="20" y="20" width="18" height="18" fill="#162A45"/>
                         <rect x="122" y="10" width="38" height="38" fill="none" stroke="#162A45" stroke-width="5"/>
@@ -199,9 +199,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         <rect x="64" y="126" width="14" height="28" fill="#1E4E8C"/>
                         <rect x="92" y="132" width="20" height="20" fill="#162A45"/>
                         <rect x="126" y="126" width="28" height="28" fill="#5284C9"/>
-                        <rect x="40" y="66" width="90" height="38" rx="6" fill="#EBF2FB" stroke="#1E4E8C" stroke-width="2"/>
-                        <text x="85" y="83" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#162A45">DEMO MODE</text>
-                        <text x="85" y="97" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="bold" fill="#B91C1C">NON-SCANNABLE</text>
+                        <rect x="44" y="70" width="82" height="30" rx="6" fill="#EBF2FB" stroke="#1E4E8C" stroke-width="2"/>
+                        <text x="85" y="89" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#162A45">DEMO QR</text>
                     </svg>
                     <div class="text-muted mt-2" style="font-size: 0.74rem;">
                         Session: <code><?= e($session['session_token']) ?></code>
