@@ -96,9 +96,9 @@ require_once __DIR__ . '/includes/navbar.php';
             <p class="text-muted small mb-0">Search by title, author, or category and filter by eBook or Physical Book.</p>
         </div>
         <div class="btn-group btn-group-sm">
-            <a href="<?= e(url('books.php' . ($q !== '' || $categoryId > 0 ? '?q=' . urlencode($q) . '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === '' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">All Formats</a>
-            <a href="<?= e(url('books.php?format=ebook' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'ebook' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">eBooks</a>
-            <a href="<?= e(url('books.php?format=physical' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'physical' ? 'btn-primary' : 'btn-outline-primary bg-white' ?>">Physical Books</a>
+            <a href="<?= e(url('books.php' . ($q !== '' || $categoryId > 0 ? '?q=' . urlencode($q) . '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === '' ? 'btn-primary' : 'btn-outline-primary' ?>">All Formats</a>
+            <a href="<?= e(url('books.php?format=ebook' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'ebook' ? 'btn-primary' : 'btn-outline-primary' ?>">eBooks</a>
+            <a href="<?= e(url('books.php?format=physical' . ($q !== '' ? '&q=' . urlencode($q) : '') . ($categoryId > 0 ? '&category=' . $categoryId : ''))) ?>" class="btn <?= $format === 'physical' ? 'btn-primary' : 'btn-outline-primary' ?>">Physical Books</a>
         </div>
     </div>
 </section>
