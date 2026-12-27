@@ -129,68 +129,27 @@ document.addEventListener('DOMContentLoaded', function () {
     togglePublishSections();
   }
 
-  // 3. Checkout payment method reference format hint, Demo Mode & COD toggle
+  // 3. Checkout payment method toggle (Cashfree Payment Gateway vs Cash on Delivery)
   const paymentMethodSelect = document.getElementById('paymentMethodSelect');
-  const utrNumberInput = document.getElementById('utrNumberInput');
-  const paymentScreenshotInput = document.getElementById('paymentScreenshotInput');
-  const utrFormatHint = document.getElementById('utrFormatHint');
-  const onlineFields = document.getElementById('onlinePaymentProofFields');
   const codNoticeBox = document.getElementById('codNoticeBox');
-  const demoNoticeBox = document.getElementById('demoPaymentNoticeBox');
   const cfSandboxNoticeBox = document.getElementById('cashfreeSandboxNoticeBox');
   const checkoutSubmitBtn = document.getElementById('checkoutSubmitBtn');
 
-  if (paymentMethodSelect && utrNumberInput && utrFormatHint) {
-    const methodMeta = {
-      upi: {
-        placeholder: 'e.g., 412345678901',
-        hint: 'Enter the 12-digit UPI UTR / RRN. Duplicate UTRs are blocked across all orders and authors.'
-      },
-      imps: {
-        placeholder: 'e.g., 412345678901 or IMPS4123998811',
-        hint: 'Enter your 12-digit IMPS RRN or 10-20 character alphanumeric IMPS reference. Duplicate UTRs are blocked.'
-      },
-      neft_rtgs: {
-        placeholder: 'e.g., HDFCR5202612081234',
-        hint: 'Enter NEFT/RTGS UTR starting with 4-letter bank code (12-22 alphanumeric chars). Duplicate UTRs are blocked.'
-      },
-      netbanking: {
-        placeholder: 'e.g., NB20261208884120 or HDFC-NB-991024',
-        hint: 'Enter your 8-30 character NetBanking bank transaction / reference ID. Duplicate references are blocked.'
-      }
-    };
-
+  if (paymentMethodSelect) {
     function updatePaymentMethodUI() {
       const val = paymentMethodSelect.value;
       const isCod = (val === 'cod');
-      const isDemo = (val === 'demo_upi');
       const isCashfree = (val === 'cashfree_sandbox');
-      const needsProof = !isCod && !isDemo && !isCashfree;
 
-      if (onlineFields) onlineFields.classList.toggle('d-none', !needsProof);
       if (codNoticeBox) codNoticeBox.classList.toggle('d-none', !isCod);
-      if (demoNoticeBox) demoNoticeBox.classList.toggle('d-none', !isDemo);
       if (cfSandboxNoticeBox) cfSandboxNoticeBox.classList.toggle('d-none', !isCashfree);
 
-      utrNumberInput.required = needsProof;
-      if (paymentScreenshotInput) paymentScreenshotInput.required = needsProof;
-
       if (checkoutSubmitBtn) {
-        if (isCashfree) {
-          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code-scan me-2"></i>Pay with Cashfree Sandbox QR';
-        } else if (isDemo) {
-          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code me-2"></i>Proceed to Demo Payment Simulator';
-        } else if (isCod) {
+        if (isCod) {
           checkoutSubmitBtn.innerHTML = '<i class="bi bi-cash-coin me-2"></i>Place Cash on Delivery Order';
         } else {
-          checkoutSubmitBtn.innerHTML = '<i class="bi bi-upload me-2"></i>Submit Payment Proof &amp; Place Order';
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code-scan me-2"></i>Pay with Cashfree Payment Gateway';
         }
-      }
-
-      if (needsProof) {
-        const cfg = methodMeta[val] || methodMeta.upi;
-        utrNumberInput.placeholder = cfg.placeholder;
-        utrFormatHint.textContent = cfg.hint;
       }
     }
 

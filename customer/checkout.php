@@ -79,10 +79,7 @@ foreach ($authorPayees as $aid => $apInfo) {
         ];
     }
 }
-$selectedMethod = ($cfSandboxConfigured && ($cfEsCached['status'] ?? '') === 'ACTIVE' && !$cfInactiveVendors)
-    ? 'cashfree_sandbox'
-    : (BOOKNEST_PAYMENT_MODE === 'demo' ? 'demo_upi' : 'upi');
-$enteredUtr = '';
+$selectedMethod = 'cashfree_sandbox';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -93,9 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $selectedMethod = trim((string)($_POST['payment_method'] ?? 'cashfree_sandbox'));
     $isCashfreeSandbox = ($selectedMethod === 'cashfree_sandbox');
-    $isDemoMode = ($selectedMethod === 'demo_upi');
     $isCod = ($selectedMethod === 'cod');
-    $enteredUtr = ($isCod || $isDemoMode || $isCashfreeSandbox) ? '' : normalize_utr((string)($_POST['utr_number'] ?? ''));
+
+    if (!$isCashfreeSandbox && !$isCod) {
+        $errors[] = 'Please select Cashfree Payment Gateway or Cash on Delivery.';
+    }
 
     if ($hasPhysical) {
         if ($shipping['shipping_name'] === '' || $shipping['shipping_phone'] === '' || $shipping['shipping_address'] === '' || $shipping['shipping_city'] === '' || $shipping['shipping_state'] === '' || $shipping['shipping_pincode'] === '') {
@@ -115,76 +114,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = $e->getMessage();
             }
         }
-    } elseif ($isDemoMode) {
-        if (BOOKNEST_PAYMENT_MODE !== 'demo') {
-            $errors[] = 'Demo Payment Mode is currently disabled.';
-        }
-        if (!$errors) {
-            try {
-                $demoRes = demo_create_order_and_session($pdo, $user, $shipping, 'demo_upi');
-                redirect(url('customer/demo_payment.php?session=' . urlencode($demoRes['session_token'])));
-            } catch (Throwable $e) {
-                $errors[] = $e->getMessage();
-            }
-        }
     } elseif ($isCod) {
         if (!$hasPhysical || $hasEbook) {
-            $errors[] = 'Cash on Delivery is available only for Physical Book-only orders. Please pay online with UTR & screenshot for eBooks.';
-        }
-    } else {
-        // 1. Validate UTR format according to payment method (compulsory for online payments)
-        $utrCheck = validate_utr_by_method($enteredUtr, $selectedMethod);
-        if (!$utrCheck['ok']) {
-            $errors[] = $utrCheck['error'];
-        }
-
-        // 2. Validate payment screenshot upload (compulsory for online payments)
-        $scResult = validate_and_analyze_screenshot($_FILES['payment_screenshot'] ?? []);
-        if (!$scResult['ok']) {
-            $errors[] = $scResult['error'];
-        }
-
-        // 3. Check duplicate UTR across ALL existing orders and authors
-        if (!$errors) {
-            $dupUtr = $pdo->prepare("SELECT id, order_id FROM payments WHERE utr_number = ? LIMIT 1");
-            $dupUtr->execute([$enteredUtr]);
-            $existingUtr = $dupUtr->fetch();
-            if ($existingUtr) {
-                log_payment_audit(
-                    $pdo,
-                    (int)$existingUtr['id'],
-                    (int)$existingUtr['order_id'],
-                    (int)$user['id'],
-                    'customer',
-                    'duplicate_utr_blocked',
-                    'Blocked duplicate UTR submission: ' . $enteredUtr . ' by customer #' . $user['id']
-                );
-                $errors[] = 'Duplicate UTR detected: Transaction reference "' . $enteredUtr . '" has already been submitted for another order.';
-            }
-        }
-
-        // 4. Check exact reused screenshot via SHA-256 hash
-        if (!$errors) {
-            $dupSha = $pdo->prepare("SELECT id, order_id FROM payments WHERE screenshot_sha256 = ? LIMIT 1");
-            $dupSha->execute([$scResult['sha256']]);
-            $existingSha = $dupSha->fetch();
-            if ($existingSha) {
-                log_payment_audit(
-                    $pdo,
-                    (int)$existingSha['id'],
-                    (int)$existingSha['order_id'],
-                    (int)$user['id'],
-                    'customer',
-                    'reused_screenshot_blocked',
-                    'Blocked exact duplicate payment screenshot (SHA-256: ' . $scResult['sha256'] . ') by customer #' . $user['id']
-                );
-                $errors[] = 'This exact payment screenshot has already been uploaded for another order. Please upload the genuine receipt for this payment.';
-            }
+            $errors[] = 'Cash on Delivery is available only for Physical Book-only orders. Please pay online using Cashfree Payment Gateway for eBooks.';
         }
     }
 
-    if (!$errors) {
-        $savedScreenshotName = null;
+    if (!$errors && $isCod) {
         try {
             $pdo->beginTransaction();
 
@@ -321,200 +257,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_flash('success', 'Cash on Delivery order ' . $orderNumber . ' placed! Pay ' . format_price($serverTotal) . ' upon delivery.');
                 redirect(url('customer/orders.php'));
             }
-
-            // Online Payment Verification Flow (Compulsory SC + UTR)
-            $suspicionReasons = $utrCheck['suspicious_reasons'] ?? [];
-
-            // Perceptual dHash comparison against prior screenshots
-            if (!empty($scResult['dhash'])) {
-                $hashStmt = $pdo->query("SELECT id, screenshot_dhash FROM payments WHERE screenshot_dhash IS NOT NULL AND screenshot_dhash != '0000000000000000'");
-                foreach ($hashStmt->fetchAll() as $prev) {
-                    $dist = dhash_hamming_distance($scResult['dhash'], $prev['screenshot_dhash']);
-                    if ($dist <= 6) {
-                        $suspicionReasons[] = 'Visually similar screenshot detected (dHash distance ' . $dist . '/64 matches Payment #' . (int)$prev['id'] . ')';
-                        break;
-                    }
-                }
-            }
-
-            // OCR comparison of entered UTR and expected amount
-            $ocrText = (string)($scResult['ocr_text'] ?? '');
-            $ocrCheck = compare_ocr_with_submission($ocrText, $enteredUtr, $serverTotal);
-            if (!empty($ocrCheck['reasons'])) {
-                $suspicionReasons = array_merge($suspicionReasons, $ocrCheck['reasons']);
-            }
-
-            $isSuspicious = count($suspicionReasons) > 0 ? 1 : 0;
-            $verificationStatus = $isSuspicious ? 'flagged' : 'pending_author';
-
-            // Save screenshot to non-public directory
-            $savedScreenshotName = save_payment_screenshot_file($_FILES['payment_screenshot']['tmp_name'], $scResult['ext']);
-
-            $orderStmt = $pdo->prepare("
-                INSERT INTO orders (
-                    order_number, user_id, total_amount, payment_status, order_status,
-                    shipping_name, shipping_phone, shipping_address, shipping_city, shipping_state, shipping_pincode
-                ) VALUES (?, ?, ?, 'proof_submitted', 'placed', ?, ?, ?, ?, ?, ?)
-            ");
-            $orderStmt->execute([
-                $orderNumber,
-                $user['id'],
-                $serverTotal,
-                $orderHasPhysical ? $shipping['shipping_name'] : $user['name'],
-                $orderHasPhysical ? $shipping['shipping_phone'] : ($user['phone'] ?: null),
-                $orderHasPhysical ? $shipping['shipping_address'] : null,
-                $orderHasPhysical ? $shipping['shipping_city'] : null,
-                $orderHasPhysical ? $shipping['shipping_state'] : null,
-                $orderHasPhysical ? $shipping['shipping_pincode'] : null,
-            ]);
-            $orderId = (int)$pdo->lastInsertId();
-
-            $itemInsert = $pdo->prepare("
-                INSERT INTO order_items (order_id, book_id, format_type, quantity, unit_price, subtotal, ebook_access, author_approval_status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $stockDecrement = $pdo->prepare("
-                UPDATE inventory SET stock_quantity = stock_quantity - ? WHERE book_id = ? AND stock_quantity >= ?
-            ");
-
-            foreach ($freshItems as $item) {
-                $qty = ($item['format_type'] === 'ebook') ? 1 : (int)$item['quantity'];
-                $unitPrice = (float)$item['unit_price'];
-                $lineSubtotal = round($unitPrice * $qty, 2);
-
-                // Both eBooks and online Physical Books require Author/Admin payment verification.
-                // After approval, eBooks unlock for download and Physical Books proceed to shipping.
-                $ebookAccess = 'locked';
-                $authorApproval = 'pending_author';
-
-                $itemInsert->execute([
-                    $orderId,
-                    $item['book_id'],
-                    $item['format_type'],
-                    $qty,
-                    $unitPrice,
-                    $lineSubtotal,
-                    $ebookAccess,
-                    $authorApproval,
-                ]);
-
-                if ($item['format_type'] === 'physical') {
-                    $stockDecrement->execute([$qty, $item['book_id'], $qty]);
-                    if ($stockDecrement->rowCount() === 0) {
-                        throw new RuntimeException('Stock update failed for "' . $item['title'] . '".');
-                    }
-                }
-            }
-
-            $payStmt = $pdo->prepare("
-                INSERT INTO payments (
-                    order_id, author_id, user_id, payment_gateway, gateway_order_id, transaction_id,
-                    utr_number, screenshot_path, screenshot_sha256, screenshot_dhash,
-                    amount, currency, payment_method,
-                    ocr_raw_text, ocr_utr_matched, ocr_amount_matched,
-                    is_suspicious, suspicion_reasons, verification_status,
-                    submitted_at, status, gateway_response
-                ) VALUES (?, ?, ?, 'manual_utr_proof', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 'submitted', ?)
-            ");
-            $payStmt->execute([
-                $orderId,
-                $primaryAuthorId,
-                $user['id'],
-                $orderNumber,
-                $enteredUtr,
-                $enteredUtr,
-                $savedScreenshotName,
-                $scResult['sha256'],
-                $scResult['dhash'],
-                $serverTotal,
-                CURRENCY_CODE,
-                $selectedMethod,
-                $ocrText !== '' ? $ocrText : null,
-                $ocrCheck['utr_matched'] ? 1 : 0,
-                $ocrCheck['amount_matched'] ? 1 : 0,
-                $isSuspicious,
-                $suspicionReasons ? implode('; ', $suspicionReasons) : null,
-                $verificationStatus,
-                json_encode([
-                    'notice' => 'Format-valid UTR and screenshot submitted; bank settlement not verified automatically.',
-                    'ocr_utr_matched' => $ocrCheck['utr_matched'],
-                    'ocr_amount_matched' => $ocrCheck['amount_matched'],
-                ]),
-            ]);
-            $paymentId = (int)$pdo->lastInsertId();
-
-            log_payment_audit(
-                $pdo,
-                $paymentId,
-                $orderId,
-                (int)$user['id'],
-                'customer',
-                'proof_submitted',
-                'UTR ' . $enteredUtr . ' (' . strtoupper($selectedMethod) . ') and screenshot submitted for Order ' . $orderNumber
-            );
-
-            if ($isSuspicious) {
-                log_payment_audit(
-                    $pdo,
-                    $paymentId,
-                    $orderId,
-                    (int)$user['id'],
-                    'system',
-                    'flagged_suspicious',
-                    'Flagged for admin review: ' . implode('; ', $suspicionReasons)
-                );
-            }
-
-            $pdo->prepare("DELETE FROM cart WHERE user_id = ?")->execute([$user['id']]);
-            $pdo->commit();
-
-            $msg = 'Order ' . $orderNumber . ' placed successfully!';
-            if ($orderHasEbook) {
-                $msg .= ' Your eBook will unlock for download once the Author or Admin verifies your payment.';
-            }
-            set_flash('success', $msg);
-            redirect(url('customer/orders.php'));
-        } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            if ($savedScreenshotName && is_file(UPLOAD_SCREENSHOTS_PATH . '/' . $savedScreenshotName)) {
-                @unlink(UPLOAD_SCREENSHOTS_PATH . '/' . $savedScreenshotName);
-            }
-            if ($e->getCode() === '23000') {
-                $errors[] = 'Duplicate UTR or screenshot detected. Please use a unique transaction reference and screenshot.';
-            } else {
-                $errors[] = 'Could not save order payment proof. Please try again.';
-            }
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
-            }
-            if ($savedScreenshotName && is_file(UPLOAD_SCREENSHOTS_PATH . '/' . $savedScreenshotName)) {
-                @unlink(UPLOAD_SCREENSHOTS_PATH . '/' . $savedScreenshotName);
             }
             $errors[] = $e->getMessage();
         }
     }
 }
 
-$pageTitle = 'Checkout & Payment Proof - ' . APP_NAME;
+$pageTitle = 'Checkout - ' . APP_NAME;
 $activeMenu = 'cart';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h1 class="h4 fw-bold mb-0">Checkout &amp; Payment Verification</h1>
-        <p class="small text-muted mb-0">Complete payment and submit your compulsory UTR number and payment screenshot.</p>
+        <h1 class="h4 fw-bold mb-0">Checkout</h1>
+        <p class="small text-muted mb-0">Choose Cashfree Payment Gateway or Cash on Delivery (Physical Books Only).</p>
     </div>
     <a href="<?= e(url('customer/cart.php')) ?>" class="btn btn-outline-primary btn-sm">Back to Cart</a>
 </div>
 
 <div class="alert alert-info small mb-4">
-    <strong><i class="bi bi-shield-exclamation me-1"></i>Direct Author Payment &amp; Verification Policy:</strong>
-    BookNest charges <strong>0% sales commission</strong>. Online payments go directly to the Author's UPI / bank account (never BookNest's subscription account).
-    Uploading a payment screenshot and format-valid UTR is compulsory for online orders, and Author/Admin verification unlocks eBooks and approves physical shipments.
+    <strong><i class="bi bi-shield-check me-1"></i>BookNest 0% Commission Checkout:</strong>
+    BookNest charges <strong>0% sales commission</strong>. Online payments go through Cashfree Easy Split, while physical-only book orders can also use Cash on Delivery.
 </div>
 
 <?php if ($errors): ?>
@@ -527,7 +294,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     </div>
 <?php endif; ?>
 
-<form method="POST" action="<?= e(url('customer/checkout.php')) ?>" enctype="multipart/form-data">
+<form method="POST" action="<?= e(url('customer/checkout.php')) ?>">
     <?= csrf_field() ?>
     <div class="row g-4">
         <div class="col-lg-7">
@@ -564,44 +331,25 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             <?php else: ?>
                 <div class="bn-form-box mb-4">
                     <h2 class="h6 fw-semibold mb-1">Digital Delivery (eBook Only)</h2>
-                    <p class="small text-muted mb-0">No shipping address is required. Scan the Author's UPI QR below, submit your UTR and screenshot, and download your eBook once payment is verified.</p>
+                    <p class="small text-muted mb-0">No shipping address is required. Pay using Cashfree Payment Gateway below to automatically unlock your eBooks.</p>
                 </div>
             <?php endif; ?>
 
             <div class="bn-form-box">
-                <h2 class="h6 fw-semibold mb-3">Payment Method &amp; Verification</h2>
+                <h2 class="h6 fw-semibold mb-3">Payment Method</h2>
 
                 <div class="mb-3">
                     <label for="paymentMethodSelect" class="form-label small fw-semibold">Payment Method *</label>
                     <select id="paymentMethodSelect" name="payment_method" class="form-select" required>
                         <option value="cashfree_sandbox" <?= $selectedMethod === 'cashfree_sandbox' ? 'selected' : '' ?>>
-                            Cashfree Sandbox UPI QR + Easy Split <?= $cfSandboxConfigured ? '' : '(Configure .env Keys)' ?>
+                            Cashfree Payment Gateway (UPI QR + Easy Split) <?= $cfSandboxConfigured ? '' : '(Configure .env Keys)' ?>
                         </option>
-                        <?php if (BOOKNEST_PAYMENT_MODE === 'demo'): ?>
-                            <option value="demo_upi" <?= $selectedMethod === 'demo_upi' ? 'selected' : '' ?>>Demo UPI Payment (DEMO MODE &mdash; Instant Multi-Author Split)</option>
-                        <?php endif; ?>
-                        <option value="upi" <?= $selectedMethod === 'upi' ? 'selected' : '' ?>>Manual Author UPI (12-digit numeric UTR / RRN + Screenshot)</option>
-                        <option value="imps" <?= $selectedMethod === 'imps' ? 'selected' : '' ?>>IMPS (12-digit RRN or 10-20 char Ref)</option>
-                        <option value="neft_rtgs" <?= $selectedMethod === 'neft_rtgs' ? 'selected' : '' ?>>NEFT / RTGS (Bank Code + Ref, e.g. HDFCR5202612081234)</option>
-                        <option value="netbanking" <?= $selectedMethod === 'netbanking' ? 'selected' : '' ?>>NetBanking (8-30 char Reference ID)</option>
                         <?php if ($hasPhysical && !$hasEbook): ?>
                             <option value="cod" <?= $selectedMethod === 'cod' ? 'selected' : '' ?>>Cash on Delivery (Physical Books Only)</option>
                         <?php elseif ($hasPhysical && $hasEbook): ?>
                             <option value="cod" disabled>Cash on Delivery (Unavailable when cart includes eBooks)</option>
                         <?php endif; ?>
                     </select>
-                    <div id="paymentMethodRefGuide" class="mt-2 p-2 rounded bg-subtle-blue border small">
-                        <div class="fw-semibold mb-1">Accepted Payment &amp; Reference Formats:</div>
-                        <ul class="mb-0 ps-3 text-muted">
-                            <li><strong>UPI:</strong> 12 digits only (e.g., <code>412345678901</code>)</li>
-                            <li><strong>IMPS:</strong> 12-digit RRN or 10–20 alphanumeric chars (e.g., <code>IMPS4123998811</code>)</li>
-                            <li><strong>NEFT / RTGS:</strong> 4-letter bank code + reference, 12–22 chars (e.g., <code>HDFCR5202612081234</code>)</li>
-                            <li><strong>NetBanking:</strong> 8–30 character bank transaction / reference ID (e.g., <code>NB20261208884120</code>, <code>HDFC-NB-991024</code>)</li>
-                            <?php if ($hasPhysical && !$hasEbook): ?>
-                                <li><strong>Cash on Delivery (COD):</strong> Pay cash on delivery for Physical Books (online UTR &amp; screenshot not required; online physical orders go to Author verification).</li>
-                            <?php endif; ?>
-                        </ul>
-                    </div>
                 </div>
 
                 <div id="cashfreeSandboxNoticeBox" class="alert alert-info small <?= $selectedMethod === 'cashfree_sandbox' ? '' : 'd-none' ?> mb-0">
@@ -625,54 +373,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <?php endif; ?>
                 </div>
 
-                <div id="demoPaymentNoticeBox" class="alert alert-info small <?= $selectedMethod === 'demo_upi' ? '' : 'd-none' ?> mb-0">
-                    <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="badge bg-info">DEMO PAYMENT MODE</span>
-                        <strong>Simulated Checkout (No Real Money Transferred)</strong>
-                    </div>
-                    Click below to create one unified order (<strong><?= e(format_price($totalAmount)) ?></strong>) across <?= count($authorPayees) ?> <?= count($authorPayees) === 1 ? 'author' : 'authors' ?> and open the Demo UPI Simulator screen. eBooks unlock immediately after simulated success.
-                </div>
-
-                <div id="codNoticeBox" class="alert alert-info small d-none mb-0">
+                <div id="codNoticeBox" class="alert alert-info small <?= $selectedMethod === 'cod' ? '' : 'd-none' ?> mb-0">
                     <strong><i class="bi bi-cash-coin me-1"></i>Cash on Delivery Selected:</strong>
-                    You will pay <strong><?= e(format_price($totalAmount)) ?></strong> in cash when your physical book is delivered. No online UTR or screenshot is required.
-                </div>
-
-                <div id="onlinePaymentProofFields">
-                    <div class="p-3 rounded bg-subtle-blue border small mb-3">
-                        <div class="fw-semibold mb-2">Pay Directly to the Author (0% BookNest Commission)</div>
-                        <div class="row g-3">
-                            <?php foreach ($authorPayees as $ap): ?>
-                                <div class="col-md-<?= count($authorPayees) > 1 ? '6' : '12' ?>">
-                                    <div class="p-2 bg-white border rounded">
-                                        <div class="fw-semibold"><?= e($ap['author_name']) ?></div>
-                                        <div><strong>Amount Due:</strong> <span class="fw-bold text-navy"><?= e(format_price($ap['amount'])) ?></span></div>
-                                        <div><strong>Author UPI ID:</strong> <code><?= e($ap['upi_id'] ?: 'Contact Author / Use Bank A/C') ?></code></div>
-                                        <?php if (!empty($ap['bank_details'])): ?>
-                                            <div class="text-muted"><strong>Bank:</strong> <?= e($ap['bank_details']) ?></div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                        <div class="text-muted mt-2">
-                            Send <strong><?= e(format_price($totalAmount)) ?></strong> using the Author's UPI ID or bank account details above, then enter the exact UTR and upload your payment screenshot below.
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="utrNumberInput" class="form-label small fw-semibold">UTR / Transaction Reference Number *</label>
-                        <input type="text" id="utrNumberInput" name="utr_number" class="form-control"
-                               placeholder="e.g., 412345678901" value="<?= e($enteredUtr) ?>" required>
-                        <div id="utrFormatHint" class="form-text">Enter the 12-digit UPI UTR / RRN. Duplicate UTRs are blocked across all orders and authors.</div>
-                    </div>
-
-                    <div class="mb-0">
-                        <label for="paymentScreenshotInput" class="form-label small fw-semibold">Payment Screenshot (JPG, PNG, WEBP — max 5 MB) *</label>
-                        <input type="file" id="paymentScreenshotInput" name="payment_screenshot" class="form-control"
-                               accept=".jpg,.jpeg,.png,.webp" required>
-                        <div class="form-text">Screenshot is validated for image integrity, checked against duplicate hashes, and compared with OCR against your UTR and amount.</div>
-                    </div>
+                    You will pay <strong><?= e(format_price($totalAmount)) ?></strong> in cash when your physical book is delivered. Your order goes straight to the author for India Post Speed Post dispatch.
                 </div>
             </div>
         </div>
