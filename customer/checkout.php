@@ -68,7 +68,18 @@ $shipping = [
 ];
 $cfSandboxConfigured = cashfree_sandbox_is_configured();
 $cfEsCached = cashfree_sandbox_get_cached_easy_split_status($pdo);
-$selectedMethod = ($cfSandboxConfigured && ($cfEsCached['status'] ?? '') === 'ACTIVE')
+$cfInactiveVendors = [];
+foreach ($authorPayees as $aid => $apInfo) {
+    $vRow = cashfree_sandbox_ensure_vendor_row($pdo, (int)$aid);
+    if (($vRow['onboarding_status'] ?? 'PENDING') !== 'ACTIVE') {
+        $cfInactiveVendors[] = [
+            'author_name'       => $apInfo['author_name'],
+            'cashfree_vendor_id'=> $vRow['cashfree_vendor_id'],
+            'onboarding_status' => $vRow['onboarding_status'] ?? 'PENDING',
+        ];
+    }
+}
+$selectedMethod = ($cfSandboxConfigured && ($cfEsCached['status'] ?? '') === 'ACTIVE' && !$cfInactiveVendors)
     ? 'cashfree_sandbox'
     : (BOOKNEST_PAYMENT_MODE === 'demo' ? 'demo_upi' : 'upi');
 $enteredUtr = '';
@@ -602,6 +613,13 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         <div class="text-danger fw-semibold">Sandbox credentials are not configured yet in <code>.env</code> (Admin must add <code>CASHFREE_APP_ID</code> &amp; <code>CASHFREE_SECRET_KEY</code>).</div>
                     <?php elseif (($cfEsCached['status'] ?? '') !== 'ACTIVE'): ?>
                         <div class="text-danger fw-semibold">Easy Split Sandbox status is <code><?= e($cfEsCached['status'] ?? 'NOT_CHECKED') ?></code>. Admin must activate Easy Split before split checkout.</div>
+                    <?php elseif ($cfInactiveVendors): ?>
+                        <div class="text-danger fw-semibold">
+                            Cashfree split checkout requires every cart author to be <code>ACTIVE</code> in Cashfree Sandbox:
+                            <?php foreach ($cfInactiveVendors as $iv): ?>
+                                <div>&bull; <?= e($iv['author_name']) ?> (<code><?= e($iv['cashfree_vendor_id']) ?></code>): <code><?= e($iv['onboarding_status']) ?></code></div>
+                            <?php endforeach; ?>
+                        </div>
                     <?php else: ?>
                         Creates one Cashfree Sandbox order with Easy Split <code>order_splits</code> across <?= count($authorPayees) ?> <?= count($authorPayees) === 1 ? 'author' : 'authors' ?> (<?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? 'incl. ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '0% BookNest commission' ?>) and generates one UPI QR checkout session.
                     <?php endif; ?>

@@ -19,6 +19,12 @@ $demoOverview    = demo_get_admin_overview($pdo);
 $pendingDemoWd   = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
 $cfEsCached      = cashfree_sandbox_get_cached_easy_split_status($pdo);
 $cfOrderCount    = (int)$pdo->query("SELECT COUNT(*) FROM cashfree_orders WHERE environment = 'sandbox'")->fetchColumn();
+$cfVendors       = $pdo->query("
+    SELECT av.author_id, av.cashfree_vendor_id, av.onboarding_status, av.last_api_response, a.pen_name
+    FROM author_vendors av
+    INNER JOIN authors a ON a.id = av.author_id
+    ORDER BY av.cashfree_vendor_id ASC
+")->fetchAll();
 
 $pendingBooks = $pdo->query("
     SELECT bs.id AS submission_id, bs.submitted_at, b.id AS book_id, b.title, a.pen_name AS author_name, c.name AS category_name
@@ -177,7 +183,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 </div>
 
 <div class="bn-form-box mb-4">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <span class="badge bg-info me-1">CASHFREE SANDBOX</span>
             <h2 class="h6 fw-bold d-inline mb-0">Easy Split Status: <code><?= e($cfEsCached['status']) ?></code></h2>
@@ -185,6 +191,35 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
         </div>
         <a href="<?= e(url('admin/cashfree.php')) ?>" class="btn btn-primary btn-sm">Open Cashfree Sandbox &amp; Easy Split</a>
     </div>
+    <?php if ($cfVendors): ?>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Vendor ID</th>
+                        <th>Author</th>
+                        <th>Onboarding Status</th>
+                        <th>API Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($cfVendors as $cv): ?>
+                        <?php $cvErr = $cv['onboarding_status'] === 'API_ERROR' ? trim(explode('|', (string)$cv['last_api_response'], 2)[0]) : 'Verified in Cashfree Sandbox'; ?>
+                        <tr>
+                            <td><code><?= e($cv['cashfree_vendor_id']) ?></code></td>
+                            <td class="small fw-semibold"><?= e($cv['pen_name']) ?></td>
+                            <td>
+                                <span class="badge bg-<?= $cv['onboarding_status'] === 'ACTIVE' ? 'success' : ($cv['onboarding_status'] === 'API_ERROR' ? 'danger' : 'warning') ?>">
+                                    <?= e($cv['onboarding_status']) ?>
+                                </span>
+                            </td>
+                            <td class="small text-muted"><?= e($cvErr ?: $cv['onboarding_status']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </div>
 
 <div class="row g-4">
