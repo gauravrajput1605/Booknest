@@ -41,6 +41,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $refundNote = trim((string)($_POST['refund_note'] ?? 'SUCCESS'));
             $res = cashfree_sandbox_create_refund($pdo, $orderId, $refundAmount, $refundNote, (int)$user['id']);
             set_flash('success', 'Cashfree Sandbox Refund created: ' . $res['refund_id'] . ' (Status: ' . $res['refund_status'] . ')');
+        } elseif ($action === 'save_sandbox_env') {
+            $appId = trim(str_replace(["\r", "\n", '"', "'"], '', (string)($_POST['cashfree_app_id'] ?? '')));
+            $secretKey = trim(str_replace(["\r", "\n", '"', "'"], '', (string)($_POST['cashfree_secret_key'] ?? '')));
+            $deliveryCharge = max(0.0, round((float)($_POST['cashfree_delivery_charge'] ?? 0), 2));
+
+            if ($appId === '' || $secretKey === '') {
+                throw new InvalidArgumentException('Both Sandbox App ID (x-client-id) and Sandbox Secret Key (x-client-secret) are required.');
+            }
+            if (stripos($secretKey, '_prod_') !== false) {
+                throw new InvalidArgumentException('Production keys are blocked here. Enter Cashfree SANDBOX credentials only.');
+            }
+
+            $envContent = "# Cashfree Payment Gateway Configuration (Sandbox Only)\n"
+                . "CASHFREE_ENV=sandbox\n"
+                . "CASHFREE_APP_ID=" . $appId . "\n"
+                . "CASHFREE_SECRET_KEY=" . $secretKey . "\n"
+                . "CASHFREE_API_VERSION=" . CASHFREE_API_VERSION . "\n"
+                . "CASHFREE_DELIVERY_CHARGE=" . number_format($deliveryCharge, 2, '.', '') . "\n"
+                . "CASHFREE_PROD_ENABLED=false\n";
+
+            $envPath = dirname(__DIR__) . '/.env';
+            if (file_put_contents($envPath, $envContent, LOCK_EX) === false) {
+                throw new RuntimeException('Failed to write .env file. Check file permissions.');
+            }
+            set_flash('success', 'Cashfree Sandbox credentials saved to .env. Click "Enable Easy Split (Sandbox API)" to activate Easy Split.');
         } elseif ($action === 'verify_cf_order') {
             $merchantOrderId = trim((string)($_POST['merchant_order_id'] ?? ''));
             $res = cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, (int)$user['id']);
@@ -150,10 +175,29 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 &bull; <strong>Delivery Fee:</strong> <?= e(format_price(CASHFREE_DELIVERY_CHARGE)) ?>
             </div>
             <?php if (!$isConfigured): ?>
-                <div class="alert alert-warning small mb-0 mt-2">
-                    Copy <code>.env.example</code> to <code>.env</code> in the project root and set <code>CASHFREE_APP_ID</code> and <code>CASHFREE_SECRET_KEY</code> for Cashfree Sandbox. Secret keys stay strictly on the backend.
+                <div class="alert alert-warning small mb-2 mt-2">
+                    Enter your Cashfree <strong>Sandbox</strong> API keys below (from Cashfree Merchant Dashboard &rarr; Test/Sandbox &rarr; Developers &rarr; API Keys). Secret keys are stored only in backend <code>.env</code> and never exposed to the browser.
                 </div>
             <?php endif; ?>
+            <form method="POST" action="<?= e(url('admin/cashfree.php')) ?>" class="row g-2 mt-2 pt-2 border-top" autocomplete="off">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_sandbox_env">
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">Sandbox App ID</label>
+                    <input type="text" name="cashfree_app_id" class="form-control form-control-sm" placeholder="TEST..." value="<?= e($isConfigured ? CASHFREE_APP_ID : '') ?>" required>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">Sandbox Secret Key</label>
+                    <input type="password" name="cashfree_secret_key" class="form-control form-control-sm" placeholder="<?= $isConfigured ? 'Enter new key to replace' : 'cfsk_ma_test_...' ?>" value="" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Delivery (₹)</label>
+                    <input type="number" step="0.01" min="0" name="cashfree_delivery_charge" class="form-control form-control-sm" value="<?= e(number_format((float)CASHFREE_DELIVERY_CHARGE, 2, '.', '')) ?>">
+                </div>
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-dark btn-sm">Save Sandbox Keys to .env</button>
+                </div>
+            </form>
         </div>
     </div>
 
