@@ -591,26 +591,20 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         <div class="fw-semibold mb-2">Pay Directly to the Author (0% BookNest Commission)</div>
                         <div class="row g-3">
                             <?php foreach ($authorPayees as $ap): ?>
-                                <?php $apQrUrl = author_qr_url($ap['upi_qr_image'] ?? null); ?>
                                 <div class="col-md-<?= count($authorPayees) > 1 ? '6' : '12' ?>">
-                                    <div class="p-2 bg-white border rounded d-flex flex-wrap gap-3 align-items-center">
-                                        <?php if ($apQrUrl): ?>
-                                            <img src="<?= e($apQrUrl) ?>" alt="Author UPI QR" style="width: 115px; border-radius: 4px; border: 1px solid #C5DDF5;">
+                                    <div class="p-2 bg-white border rounded">
+                                        <div class="fw-semibold"><?= e($ap['author_name']) ?></div>
+                                        <div><strong>Amount Due:</strong> <span class="fw-bold text-navy"><?= e(format_price($ap['amount'])) ?></span></div>
+                                        <div><strong>Author UPI ID:</strong> <code><?= e($ap['upi_id'] ?: 'Contact Author / Use Bank A/C') ?></code></div>
+                                        <?php if (!empty($ap['bank_details'])): ?>
+                                            <div class="text-muted"><strong>Bank:</strong> <?= e($ap['bank_details']) ?></div>
                                         <?php endif; ?>
-                                        <div>
-                                            <div class="fw-semibold"><?= e($ap['author_name']) ?></div>
-                                            <div><strong>Amount Due:</strong> <span class="fw-bold text-navy"><?= e(format_price($ap['amount'])) ?></span></div>
-                                            <div><strong>Author UPI ID:</strong> <code><?= e($ap['upi_id'] ?: 'Contact Author / Use Bank A/C') ?></code></div>
-                                            <?php if (!empty($ap['bank_details'])): ?>
-                                                <div class="text-muted"><strong>Bank:</strong> <?= e($ap['bank_details']) ?></div>
-                                            <?php endif; ?>
-                                        </div>
                                     </div>
                                 </div>
                             <?php endforeach; ?>
                         </div>
                         <div class="text-muted mt-2">
-                            Scan the Author's QR code to pay <strong><?= e(format_price($totalAmount)) ?></strong> directly to the author, then enter the exact UTR and upload your payment screenshot below.
+                            Send <strong><?= e(format_price($totalAmount)) ?></strong> using the Author's UPI ID or bank account details above, then enter the exact UTR and upload your payment screenshot below.
                         </div>
                     </div>
 

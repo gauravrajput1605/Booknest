@@ -23,21 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bankDetails = trim((string)($_POST['bank_details'] ?? ''));
     $bio = trim((string)($_POST['bio'] ?? ''));
 
-    $qrFilename = $author['upi_qr_image'] ?? null;
-    $uploadErr = '';
-    if (isset($_FILES['upi_qr_image']) && $_FILES['upi_qr_image']['error'] !== UPLOAD_ERR_NO_FILE) {
-        $qrRes = upload_author_qr_image($_FILES['upi_qr_image']);
-        if (!$qrRes['ok']) {
-            $uploadErr = $qrRes['error'];
-        } else {
-            $qrFilename = $qrRes['filename'];
-        }
-    }
-
     if ($name === '' || $penName === '') {
         set_flash('danger', 'Full name and Pen name are required.');
-    } elseif ($uploadErr !== '') {
-        set_flash('danger', $uploadErr);
     } else {
         $pdo->beginTransaction();
         try {
@@ -46,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $aStmt = $pdo->prepare("
                 UPDATE authors
-                SET pen_name = ?, bio = ?, qualification = ?, website = ?, upi_id = ?, upi_qr_image = ?, bank_details = ?
+                SET pen_name = ?, bio = ?, qualification = ?, website = ?, upi_id = ?, bank_details = ?
                 WHERE id = ?
             ");
             $aStmt->execute([
@@ -55,14 +42,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $qualification ?: null,
                 $website ?: null,
                 $upiId ?: null,
-                $qrFilename,
                 $bankDetails ?: null,
                 $author['id'],
             ]);
 
             $pdo->commit();
             $_SESSION['user_name'] = $name;
-            set_flash('success', 'Author profile & direct payment QR updated successfully.');
+            set_flash('success', 'Author profile & payout details updated successfully.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -73,22 +59,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('author/profile.php'));
 }
 
-$qrUrl = author_qr_url($author['upi_qr_image'] ?? null);
-
-$pageTitle = 'Author Profile & Payment QR - ' . APP_NAME;
+$pageTitle = 'Author Profile & Payout Details - ' . APP_NAME;
 $activeMenu = 'profile';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
 
 <div class="mb-4">
-    <h1 class="h4 fw-bold mb-0">Author Profile &amp; Direct Payment QR</h1>
-    <p class="small text-muted mb-0">BookNest takes 0% commission. Add your own UPI QR code and bank details so customers pay you directly for your books.</p>
+    <h1 class="h4 fw-bold mb-0">Author Profile &amp; Payout Details</h1>
+    <p class="small text-muted mb-0">BookNest takes 0% commission. Keep your author bio, UPI ID, and bank details up to date.</p>
 </div>
 
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="bn-form-box">
-            <form method="POST" action="<?= e(url('author/profile.php')) ?>" enctype="multipart/form-data">
+            <form method="POST" action="<?= e(url('author/profile.php')) ?>">
                 <?= csrf_field() ?>
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -120,13 +104,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         <h2 class="h6 fw-semibold mb-2">Direct Customer Payment Details (0% Commission)</h2>
                     </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Your UPI ID (for Customer Payments)</label>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Your UPI ID (for Direct Customer / Settlement Reference)</label>
                         <input type="text" name="upi_id" class="form-control" placeholder="e.g., yourname@upi" value="<?= e($author['upi_id'] ?? '') ?>">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Upload Your UPI QR Code (JPG, PNG, WEBP)</label>
-                        <input type="file" name="upi_qr_image" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                     </div>
                     <div class="col-12">
                         <label class="form-label small fw-semibold">Your Bank Account Details (for IMPS / NEFT / NetBanking)</label>
@@ -142,21 +122,22 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <span class="small text-muted">
                         Account Verification: <strong><?= (int)$author['verified'] === 1 ? 'Verified Author' : 'Verification Pending' ?></strong>
                     </span>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile &amp; QR</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile &amp; Payout Details</button>
                 </div>
             </form>
         </div>
     </div>
 
     <div class="col-lg-4">
-        <div class="bn-form-box text-center">
-            <h2 class="h6 fw-semibold mb-2">Your Customer Payment QR</h2>
-            <?php if ($qrUrl): ?>
-                <img src="<?= e($qrUrl) ?>" alt="Author UPI QR" style="max-width: 220px; border-radius: 6px; border: 1px solid #C5DDF5;">
-                <div class="small mt-2"><strong>UPI ID:</strong> <code><?= e($author['upi_id'] ?: 'Not set') ?></code></div>
-            <?php else: ?>
-                <p class="small text-muted mb-0">No UPI QR image uploaded yet. Upload your personal UPI QR code so customers pay you directly during checkout.</p>
-            <?php endif; ?>
+        <div class="bn-form-box">
+            <h2 class="h6 fw-semibold mb-2">Payout &amp; Account Summary</h2>
+            <p class="small text-muted mb-3">BookNest charges <strong>0% sales commission</strong>. Book earnings from Demo Checkout are allocated automatically to your Author Ledger.</p>
+            <div class="small mb-2"><strong>Pen Name:</strong> <?= e($author['pen_name']) ?></div>
+            <div class="small mb-2"><strong>UPI ID:</strong> <code><?= e($author['upi_id'] ?: 'Not set') ?></code></div>
+            <div class="small mb-3"><strong>Bank Details:</strong> <span class="text-muted"><?= e($author['bank_details'] ?: 'Not set') ?></span></div>
+            <a href="<?= e(url('author/dashboard.php#demoEarningsSection')) ?>" class="btn btn-outline-primary btn-sm w-100">
+                <i class="bi bi-wallet2 me-1"></i>View Demo Earnings &amp; Withdrawals
+            </a>
         </div>
     </div>
 </div>
