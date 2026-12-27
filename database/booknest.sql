@@ -712,6 +712,35 @@ CREATE TABLE `cashfree_refunds` (
   CONSTRAINT `fk_cf_refund_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 33. Cashfree Author Subscription Orders Table (BookNest Revenue - Separate from Book Sales)
+CREATE TABLE `cashfree_subscription_orders` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `merchant_order_id` VARCHAR(64) NOT NULL,
+  `author_id` INT UNSIGNED NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `plan_id` INT UNSIGNED NOT NULL,
+  `subscription_id` INT UNSIGNED DEFAULT NULL,
+  `cf_order_id` VARCHAR(80) DEFAULT NULL,
+  `payment_session_id` VARCHAR(255) DEFAULT NULL,
+  `cf_payment_id` VARCHAR(80) DEFAULT NULL,
+  `qr_code_base64` MEDIUMTEXT DEFAULT NULL,
+  `order_amount` DECIMAL(10,2) NOT NULL,
+  `payment_status` ENUM('pending', 'paid', 'failed') NOT NULL DEFAULT 'pending',
+  `bank_reference` VARCHAR(100) DEFAULT NULL,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `raw_response` MEDIUMTEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_sub_ord_merchant` (`merchant_order_id`),
+  KEY `idx_cf_sub_author` (`author_id`),
+  KEY `idx_cf_sub_status` (`payment_status`),
+  CONSTRAINT `fk_cf_sub_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_sub_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_sub_plan` FOREIGN KEY (`plan_id`) REFERENCES `subscription_plans` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_cf_sub_record` FOREIGN KEY (`subscription_id`) REFERENCES `author_subscriptions` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================================
 -- Seed Data (Demo Accounts, Categories, Realistic Sample Books, Orders & Reviews)
 -- Note: On first page load, includes/init.php automatically replaces

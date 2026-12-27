@@ -1101,8 +1101,13 @@ function cashfree_sandbox_handle_webhook(PDO $pdo, array $headers, string $rawBo
     if (in_array($eventType, ['PAYMENT_SUCCESS_WEBHOOK', 'PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK'], true) && $merchantOrderId !== '') {
         $ordNode = $dataNode['order'] ?? ['order_status' => ($eventType === 'PAYMENT_SUCCESS_WEBHOOK' ? 'PAID' : 'ACTIVE')];
         $payNode = $dataNode['payment'] ?? [];
-        $res = cashfree_sandbox_apply_verified_payment_state($pdo, $merchantOrderId, $ordNode, $payNode ? [$payNode] : [], 0);
-        $note = 'Order ' . $merchantOrderId . ' -> ' . $res['status'];
+        if (str_starts_with($merchantOrderId, 'BN-SUB-')) {
+            $res = cashfree_sandbox_apply_subscription_payment_state($pdo, $merchantOrderId, $ordNode, $payNode ? [$payNode] : []);
+            $note = 'Subscription ' . $merchantOrderId . ' -> ' . $res['status'];
+        } else {
+            $res = cashfree_sandbox_apply_verified_payment_state($pdo, $merchantOrderId, $ordNode, $payNode ? [$payNode] : [], 0);
+            $note = 'Order ' . $merchantOrderId . ' -> ' . $res['status'];
+        }
     } elseif (in_array($eventType, ['VENDOR_SETTLEMENT_INITIATED', 'VENDOR_SETTLEMENT_SUCCESS', 'VENDOR_SETTLEMENT_FAILED'], true)) {
         $vId = (string)($dataNode['vendor_id'] ?? $dataNode['merchant_vendor_id'] ?? '');
         $vOrdId = (string)($dataNode['order_id'] ?? $merchantOrderId);
@@ -1334,4 +1339,236 @@ function cashfree_sandbox_get_author_dashboard(PDO $pdo, int $authorId): array
         'stats'        => $stats,
         'allocations'  => $ordersStmt->fetchAll(),
     ];
+}
+
+/* ==========================================================================
+   8. AUTHOR SUBSCRIPTION CASHFREE GATEWAY (BOOKNEST PLATFORM REVENUE)
+   ========================================================================== */
+
+/**
+ * Create a Cashfree Sandbox order for an Author Subscription Plan.
+ * Kept strictly separate from customer book-sale Easy Split orders (no order_splits).
+ */
+function cashfree_sandbox_create_subscription_order(PDO $pdo, array $user, int $authorId, int $planId, string $baseAppUrl): array
+{
+    if (!cashfree_sandbox_is_configured()) {
+        throw new RuntimeException('Cashfree Sandbox credentials are not configured in .env. Contact BookNest Admin.');
+    }
+
+    $planStmt = $pdo->prepare("SELECT * FROM subscription_plans WHERE id = ? AND is_active = 1 LIMIT 1");
+    $planStmt->execute([$planId]);
+    $plan = $planStmt->fetch();
+    if (!$plan) {
+        throw new RuntimeException('Selected subscription plan is not available.');
+    }
+
+    $amount = round((float)$plan['price'], 2);
+    if ($amount <= 0) {
+        throw new RuntimeException('Invalid subscription plan price.');
+    }
+
+    $merchantOrderId = 'BN-SUB-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+    $digits = preg_replace('/\D+/', '', (string)($user['phone'] ?? ''));
+    $phone = strlen($digits) >= 10 ? substr($digits, -10) : '9876543210';
+    $cleanBase = rtrim($baseAppUrl, '/');
+
+    $orderPayload = [
+        'order_id'         => $merchantOrderId,
+        'order_amount'     => $amount,
+        'order_currency'   => CURRENCY_CODE,
+        'customer_details' => [
+            'customer_id'    => 'author_' . $authorId,
+            'customer_name'  => trim((string)($user['name'] ?: 'BookNest Author')),
+            'customer_email' => trim((string)$user['email']),
+            'customer_phone' => $phone,
+        ],
+        'order_meta'       => [
+            'return_url' => $cleanBase . '/author/subscription_pay.php?order_id={order_id}',
+            'notify_url' => $cleanBase . '/cashfree_webhook.php',
+        ],
+        'order_note'       => 'BookNest Author Subscription: ' . $plan['name'] . ' (' . (int)$plan['duration_days'] . ' days)',
+    ];
+
+    $cfOrderRes = cashfree_sandbox_http_request('POST', '/orders', $orderPayload);
+    if (!$cfOrderRes['ok']) {
+        throw new RuntimeException('Cashfree Subscription Order failed: ' . $cfOrderRes['error']);
+    }
+
+    $cfOrderData = $cfOrderRes['data'];
+    $cfOrderId = (string)($cfOrderData['cf_order_id'] ?? '');
+    $paymentSessionId = (string)($cfOrderData['payment_session_id'] ?? '');
+    if ($paymentSessionId === '') {
+        throw new RuntimeException('Cashfree did not return a payment session for this subscription.');
+    }
+
+    $sessionPayload = [
+        'payment_session_id' => $paymentSessionId,
+        'payment_method'     => ['upi' => ['channel' => 'qrcode']],
+    ];
+    $cfSessRes = cashfree_sandbox_http_request('POST', '/orders/sessions', $sessionPayload);
+    $cfPaymentId = $cfSessRes['ok'] ? (string)($cfSessRes['data']['cf_payment_id'] ?? '') : '';
+    $qrBase64 = $cfSessRes['ok'] ? (string)($cfSessRes['data']['data']['payload']['qrcode'] ?? '') : '';
+
+    $ins = $pdo->prepare("
+        INSERT INTO cashfree_subscription_orders (
+            merchant_order_id, author_id, user_id, plan_id, cf_order_id, payment_session_id,
+            cf_payment_id, qr_code_base64, order_amount, payment_status, environment, raw_response
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'sandbox', ?)
+    ");
+    $ins->execute([
+        $merchantOrderId,
+        $authorId,
+        (int)$user['id'],
+        $planId,
+        $cfOrderId !== '' ? $cfOrderId : null,
+        $paymentSessionId,
+        $cfPaymentId !== '' ? $cfPaymentId : null,
+        $qrBase64 !== '' ? $qrBase64 : null,
+        $amount,
+        json_encode(['order' => $cfOrderData, 'session' => $cfSessRes['data']]),
+    ]);
+
+    return [
+        'merchant_order_id'  => $merchantOrderId,
+        'cf_order_id'        => $cfOrderId,
+        'payment_session_id' => $paymentSessionId,
+        'cf_payment_id'      => $cfPaymentId,
+        'order_amount'       => $amount,
+    ];
+}
+
+/**
+ * Apply Cashfree-verified payment state for an Author Subscription order and activate/extend cleanly.
+ */
+function cashfree_sandbox_apply_subscription_payment_state(PDO $pdo, string $merchantOrderId, array $cfOrderData, array $cfPaymentsList): array
+{
+    $latestPayment = $cfPaymentsList[0] ?? [];
+    $cfOrderStatus = strtoupper(trim((string)($cfOrderData['order_status'] ?? '')));
+    $cfPayStatus = strtoupper(trim((string)($latestPayment['payment_status'] ?? '')));
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("
+            SELECT cso.*, sp.duration_days, sp.name AS plan_name
+            FROM cashfree_subscription_orders cso
+            INNER JOIN subscription_plans sp ON sp.id = cso.plan_id
+            WHERE cso.merchant_order_id = ? AND cso.environment = 'sandbox'
+            LIMIT 1
+            FOR UPDATE
+        ");
+        $stmt->execute([$merchantOrderId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new RuntimeException('Cashfree subscription order not found.');
+        }
+
+        $authorId = (int)$row['author_id'];
+        $cfPayId = (string)($latestPayment['cf_payment_id'] ?? $row['cf_payment_id'] ?? '');
+        $bankRef = (string)($latestPayment['bank_reference'] ?? '');
+
+        if ($cfOrderStatus === 'PAID' || $cfPayStatus === 'SUCCESS') {
+            if ($row['payment_status'] === 'paid' && !empty($row['subscription_id'])) {
+                $pdo->commit();
+                return ['status' => 'PAID', 'message' => 'Your subscription is active!'];
+            }
+
+            $days = max(1, (int)$row['duration_days']);
+            $curStmt = $pdo->prepare("
+                SELECT id, start_date, expiry_date
+                FROM author_subscriptions
+                WHERE author_id = ? AND status = 'active' AND expiry_date > NOW()
+                ORDER BY expiry_date DESC
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $curStmt->execute([$authorId]);
+            $curActive = $curStmt->fetch();
+
+            $isRenewal = 0;
+            if ($curActive) {
+                $isRenewal = 1;
+                $baseTs = strtotime($curActive['expiry_date']);
+                $startDate = $curActive['start_date'] ?: date('Y-m-d H:i:s');
+                $expiryDate = date('Y-m-d H:i:s', strtotime('+' . $days . ' days', $baseTs));
+                $pdo->prepare("UPDATE author_subscriptions SET status = 'expired' WHERE author_id = ? AND status = 'active'")
+                    ->execute([$authorId]);
+            } else {
+                $startDate = date('Y-m-d H:i:s');
+                $expiryDate = date('Y-m-d H:i:s', strtotime('+' . $days . ' days'));
+            }
+
+            $subIns = $pdo->prepare("
+                INSERT INTO author_subscriptions (author_id, plan_id, status, start_date, expiry_date, is_renewal, admin_remarks, reviewed_at)
+                VALUES (?, ?, 'active', ?, ?, ?, 'Activated via Cashfree Payment Gateway (Sandbox)', NOW())
+            ");
+            $subIns->execute([$authorId, $row['plan_id'], $startDate, $expiryDate, $isRenewal]);
+            $subscriptionId = (int)$pdo->lastInsertId();
+
+            $utrRef = 'CF-' . ($bankRef !== '' ? $bankRef : ($cfPayId !== '' ? $cfPayId : $merchantOrderId));
+            // Guarantee uniqueness if bank_reference repeats in Cashfree Sandbox simulation
+            $dupChk = $pdo->prepare("SELECT id FROM subscription_payments WHERE utr_number = ? LIMIT 1");
+            $dupChk->execute([$utrRef]);
+            if ($dupChk->fetch()) {
+                $utrRef = 'CF-' . $merchantOrderId;
+            }
+
+            $pdo->prepare("
+                INSERT INTO subscription_payments (subscription_id, author_id, plan_id, amount, utr_number, payment_method, payment_status, payment_date, verified_at)
+                VALUES (?, ?, ?, ?, ?, 'cashfree_sandbox', 'approved', NOW(), NOW())
+            ")->execute([$subscriptionId, $authorId, $row['plan_id'], $row['order_amount'], $utrRef]);
+
+            $pdo->prepare("
+                UPDATE cashfree_subscription_orders
+                SET payment_status = 'paid',
+                    subscription_id = ?,
+                    cf_payment_id = COALESCE(NULLIF(?, ''), cf_payment_id),
+                    bank_reference = NULLIF(?, ''),
+                    raw_response = ?
+                WHERE id = ?
+            ")->execute([$subscriptionId, $cfPayId, $bankRef, json_encode(['order' => $cfOrderData, 'payment' => $latestPayment]), $row['id']]);
+
+            $pdo->commit();
+            return ['status' => 'PAID', 'message' => 'Subscription activated until ' . date('d M Y', strtotime($expiryDate)) . '!'];
+        }
+
+        if (in_array($cfPayStatus, ['FAILED', 'CANCELLED', 'USER_DROPPED'], true) || in_array($cfOrderStatus, ['EXPIRED', 'TERMINATED'], true)) {
+            $pdo->prepare("UPDATE cashfree_subscription_orders SET payment_status = 'failed', raw_response = ? WHERE id = ?")
+                ->execute([json_encode(['order' => $cfOrderData, 'payment' => $latestPayment]), $row['id']]);
+            $pdo->commit();
+            return ['status' => 'FAILED', 'message' => 'Subscription payment was not completed. Please try again.'];
+        }
+
+        $pdo->commit();
+        return ['status' => 'PENDING', 'message' => 'Subscription payment is still pending with Cashfree. Complete payment and click Refresh Status.'];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Fetch and verify an Author Subscription payment directly from Cashfree Sandbox APIs.
+ */
+function cashfree_sandbox_verify_subscription_payment(PDO $pdo, string $merchantOrderId, int $authorId): array
+{
+    $chk = $pdo->prepare("SELECT id FROM cashfree_subscription_orders WHERE merchant_order_id = ? AND author_id = ? AND environment = 'sandbox' LIMIT 1");
+    $chk->execute([$merchantOrderId, $authorId]);
+    if (!$chk->fetch()) {
+        throw new RuntimeException('Subscription payment session not found.');
+    }
+
+    $ordRes = cashfree_sandbox_http_request('GET', '/orders/' . rawurlencode($merchantOrderId));
+    if (!$ordRes['ok']) {
+        throw new RuntimeException('Unable to verify subscription status with Cashfree: ' . $ordRes['error']);
+    }
+
+    $payRes = cashfree_sandbox_http_request('GET', '/orders/' . rawurlencode($merchantOrderId) . '/payments');
+    $paymentsList = ($payRes['ok'] && is_array($payRes['data'])) ? $payRes['data'] : [];
+    if (isset($paymentsList['cf_payment_id'])) {
+        $paymentsList = [$paymentsList];
+    }
+
+    return cashfree_sandbox_apply_subscription_payment_state($pdo, $merchantOrderId, $ordRes['data'], $paymentsList);
 }

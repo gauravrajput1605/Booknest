@@ -563,7 +563,11 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <a href="<?= e(url('view_subscription_proof.php?payment_id=' . (int)$sp['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">View</a>
+                                <?php if (($sp['payment_method'] ?? '') === 'cashfree_sandbox'): ?>
+                                    <span class="badge bg-info">Cashfree</span>
+                                <?php else: ?>
+                                    <a href="<?= e(url('view_subscription_proof.php?payment_id=' . (int)$sp['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">View</a>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

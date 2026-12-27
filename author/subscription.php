@@ -22,6 +22,20 @@ $errors = [];
 $selectedPlanId = (int)($_POST['plan_id'] ?? ($plans[0]['id'] ?? 0));
 $enteredUtr = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pay_subscription_cashfree'])) {
+    verify_csrf();
+    $planId = (int)($_POST['plan_id'] ?? 0);
+    try {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $baseAppUrl = $scheme . '://' . $host . BASE_URL;
+        $cfSubRes = cashfree_sandbox_create_subscription_order($pdo, $user, $authorId, $planId, $baseAppUrl);
+        redirect(url('author/subscription_pay.php?order_id=' . urlencode($cfSubRes['merchant_order_id'])));
+    } catch (Throwable $e) {
+        $errors[] = $e->getMessage();
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_subscription_payment'])) {
     verify_csrf();
 
@@ -237,13 +251,13 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     </div>
 <?php endif; ?>
 
-<!-- Subscription Plan Selection & Manual UPI QR Payment -->
+<!-- Subscription Plan Selection & Cashfree / Manual UPI Payment -->
 <div id="renewSection" class="bn-form-box mb-4">
     <h2 class="h6 fw-semibold mb-1">
-        <?= $activeSub ? 'Renew / Extend Subscription' : 'Choose Subscription Plan & Pay via UPI QR' ?>
+        <?= $activeSub ? 'Renew / Extend Subscription' : 'Choose Subscription Plan & Pay' ?>
     </h2>
     <p class="small text-muted mb-3">
-        Scan BookNest's UPI QR code, complete the payment, and submit your mandatory UTR number and screenshot. Admin verifies the bank transaction before activating your subscription.
+        Pay directly through <strong>Cashfree Payment Gateway</strong> for instant subscription activation, or use BookNest's manual UPI QR proof below.
     </p>
 
     <?php if ($pendingSub): ?>
@@ -251,12 +265,12 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             <strong>Pending Verification:</strong> You already submitted payment proof for <strong><?= e($pendingSub['plan_name']) ?></strong> (<?= e(format_price($pendingSub['paid_amount'])) ?>, UTR: <code><?= e($pendingSub['utr_number']) ?></code>) on <?= e(date('d M Y, H:i', strtotime($pendingSub['payment_date']))) ?>. Please wait for Admin approval.
         </div>
     <?php elseif ($plans): ?>
-        <form method="POST" action="<?= e(url('author/subscription.php')) ?>" enctype="multipart/form-data">
-            <?= csrf_field() ?>
-            <input type="hidden" name="submit_subscription_payment" value="1">
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <form method="POST" action="<?= e(url('author/subscription.php')) ?>" id="cfSubPlanForm">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="pay_subscription_cashfree" value="1">
 
-            <div class="row g-4 align-items-start">
-                <div class="col-lg-7">
                     <label class="form-label small fw-semibold">1. Select a Plan *</label>
                     <div class="row g-2 mb-3">
                         <?php foreach ($plans as $idx => $p): ?>
@@ -280,44 +294,74 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         <?php endforeach; ?>
                     </div>
 
-                    <div class="mb-3">
-                        <label for="subUtrInput" class="form-label small fw-semibold">2. UTR / UPI Reference Number (12 digits) *</label>
-                        <input type="text" id="subUtrInput" name="utr_number" class="form-control"
-                               placeholder="e.g., 412345678901" value="<?= e($enteredUtr) ?>" required>
-                        <div class="form-text">Mandatory. Duplicate UTR numbers are blocked across the platform.</div>
-                    </div>
+                    <?php if (cashfree_sandbox_is_configured()): ?>
+                        <button type="submit" id="subCashfreePayBtn" class="btn btn-primary px-4 py-2 fw-semibold">
+                            <i class="bi bi-lock-fill me-2"></i>Pay <?= e(format_price($plans[0]['price'])) ?> via Cashfree
+                        </button>
+                    <?php else: ?>
+                        <div class="alert alert-warning small">Cashfree Sandbox credentials are not configured in <code>.env</code>. Use manual UPI proof below or ask Admin to configure Cashfree.</div>
+                    <?php endif; ?>
+                </form>
 
-                    <div class="mb-3">
-                        <label for="subScreenshotInput" class="form-label small fw-semibold">3. Upload Payment Screenshot (JPG, PNG, WEBP — max 5 MB) *</label>
-                        <input type="file" id="subScreenshotInput" name="payment_screenshot" class="form-control"
-                               accept=".jpg,.jpeg,.png,.webp" required>
-                        <div class="form-text">Mandatory. Stored securely for Admin verification against actual bank transactions.</div>
-                    </div>
+                <details class="mt-4 pt-3 border-top">
+                    <summary class="small fw-semibold text-muted" style="cursor: pointer;">Alternative: Manual BookNest UPI QR + Screenshot Proof (Admin Verified)</summary>
+                    <form method="POST" action="<?= e(url('author/subscription.php')) ?>" enctype="multipart/form-data" class="mt-3">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="submit_subscription_payment" value="1">
+                        <div class="mb-3">
+                            <label for="manualSubPlanSelect" class="form-label small fw-semibold">Plan *</label>
+                            <select id="manualSubPlanSelect" name="plan_id" class="form-select form-select-sm">
+                                <?php foreach ($plans as $p): ?>
+                                    <option value="<?= (int)$p['id'] ?>" <?= $selectedPlanId === (int)$p['id'] ? 'selected' : '' ?>>
+                                        <?= e($p['name']) ?> &mdash; <?= e(format_price($p['price'])) ?> (<?= (int)$p['duration_days'] ?> days)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="subUtrInput" class="form-label small fw-semibold">UTR / UPI Reference Number (12 digits) *</label>
+                            <input type="text" id="subUtrInput" name="utr_number" class="form-control"
+                                   placeholder="e.g., 412345678901" value="<?= e($enteredUtr) ?>" required>
+                            <div class="form-text">Mandatory. Duplicate UTR numbers are blocked across the platform.</div>
+                        </div>
 
-                    <button type="submit" class="btn btn-primary px-4">
-                        <i class="bi bi-upload me-1"></i>Submit Subscription Payment Proof
-                    </button>
-                </div>
+                        <div class="mb-3">
+                            <label for="subScreenshotInput" class="form-label small fw-semibold">Upload Payment Screenshot (JPG, PNG, WEBP — max 5 MB) *</label>
+                            <input type="file" id="subScreenshotInput" name="payment_screenshot" class="form-control"
+                                   accept=".jpg,.jpeg,.png,.webp" required>
+                            <div class="form-text">Mandatory. Stored securely for Admin verification against actual bank transactions.</div>
+                        </div>
 
-                <div class="col-lg-5 text-center">
-                    <div class="p-3 rounded bg-subtle-blue border">
-                        <div class="small fw-semibold mb-1">BookNest Subscription UPI QR</div>
-                        <div class="small text-muted mb-2">
-                            Selected: <strong id="selectedPlanLabel"><?= e($plans[0]['name']) ?></strong> &bull;
-                            Payable: <strong id="selectedPlanPriceLabel" class="text-navy"><?= e(format_price($plans[0]['price'])) ?></strong>
-                        </div>
-                        <img src="<?= e(url('assets/img/booknest-upi-qr.png')) ?>" alt="BookNest Subscription UPI QR"
-                             style="max-width: 220px; border-radius: 6px; border: 1px solid #C5DDF5;">
-                        <div class="small mt-2">
-                            <strong>UPI ID:</strong> <code><?= e(BOOKNEST_SUBSCRIPTION_UPI_ID) ?></code>
-                        </div>
-                        <div class="text-muted mt-1" style="font-size: 0.76rem;">
-                            Note: Only Admin verification activates your subscription.
-                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm px-3">
+                            <i class="bi bi-upload me-1"></i>Submit Manual Payment Proof
+                        </button>
+                    </form>
+                </details>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="p-3 rounded bg-subtle-blue border text-center">
+                    <div class="small fw-semibold mb-1">Selected Plan Summary</div>
+                    <div class="small text-muted mb-2">
+                        <strong id="selectedPlanLabel"><?= e($plans[0]['name']) ?></strong> &bull;
+                        Payable: <strong id="selectedPlanPriceLabel" class="text-navy"><?= e(format_price($plans[0]['price'])) ?></strong>
                     </div>
+                    <div class="small text-success fw-semibold mb-2">
+                        <i class="bi bi-check-circle me-1"></i>0% Sales Commission on Books
+                    </div>
+                    <details class="text-start mt-2">
+                        <summary class="small text-muted" style="cursor: pointer;">Show Manual BookNest UPI QR</summary>
+                        <div class="text-center mt-2">
+                            <img src="<?= e(url('assets/img/booknest-upi-qr.png')) ?>" alt="BookNest Subscription UPI QR"
+                                 style="max-width: 180px; border-radius: 6px; border: 1px solid #C5DDF5;">
+                            <div class="small mt-2">
+                                <strong>UPI ID:</strong> <code><?= e(BOOKNEST_SUBSCRIPTION_UPI_ID) ?></code>
+                            </div>
+                        </div>
+                    </details>
                 </div>
             </div>
-        </form>
+        </div>
     <?php else: ?>
         <div class="alert alert-info small mb-0">No subscription plans are currently available. Please contact Admin.</div>
     <?php endif; ?>
@@ -365,9 +409,13 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <a href="<?= e(url('view_subscription_proof.php?payment_id=' . (int)$ph['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
-                                    View Proof
-                                </a>
+                                <?php if (($ph['payment_method'] ?? '') === 'cashfree_sandbox'): ?>
+                                    <span class="badge bg-info">Cashfree</span>
+                                <?php else: ?>
+                                    <a href="<?= e(url('view_subscription_proof.php?payment_id=' . (int)$ph['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
+                                        View Proof
+                                    </a>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

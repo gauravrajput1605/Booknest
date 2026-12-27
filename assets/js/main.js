@@ -163,6 +163,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (subPlanRadios.length > 0) {
     const planLabel = document.getElementById('selectedPlanLabel');
     const priceLabel = document.getElementById('selectedPlanPriceLabel');
+    const subPayBtn = document.getElementById('subCashfreePayBtn');
 
     function updateSubPlanUI() {
       const checked = document.querySelector('.sub-plan-radio:checked');
@@ -171,8 +172,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (box) box.classList.toggle('selected', r.checked);
       });
       if (checked) {
+        const pPrice = checked.getAttribute('data-plan-price') || '';
         if (planLabel) planLabel.textContent = checked.getAttribute('data-plan-name') || '';
-        if (priceLabel) priceLabel.textContent = checked.getAttribute('data-plan-price') || '';
+        if (priceLabel) priceLabel.textContent = pPrice;
+        if (subPayBtn && pPrice) {
+          subPayBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i>Pay ' + pPrice + ' via Cashfree';
+        }
       }
     }
 
