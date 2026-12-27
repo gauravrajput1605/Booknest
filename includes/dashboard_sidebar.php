@@ -59,7 +59,7 @@ if ($role === 'customer') {
         ['key' => 'dashboard',    'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('author/dashboard.php')],
         ['key' => 'subscription', 'label' => 'Subscription', 'icon' => 'bi-award', 'href' => url('author/subscription.php')],
         ['key' => 'orders',       'label' => 'Customer Orders', 'badge' => $pendingOrderCount, 'icon' => 'bi-box-seam', 'href' => url('author/orders.php')],
-        ['key' => 'shipping',     'label' => 'India Post Shipping', 'badge' => $readyToShipCount, 'icon' => 'bi-truck', 'href' => url('author/shipping.php')],
+        ['key' => 'shipping',     'label' => 'Blue Dart Shipping', 'badge' => $readyToShipCount, 'icon' => 'bi-truck', 'href' => url('author/shipping.php')],
         ['key' => 'submit_book',  'label' => 'Submit New Book', 'icon' => 'bi-plus-square', 'href' => url('author/submit_book.php')],
         ['key' => 'books',        'label' => 'My Books & Prices', 'icon' => 'bi-journal-bookmark', 'href' => url('author/books.php')],
         ['key' => 'sales',        'label' => 'Sales History', 'icon' => 'bi-graph-up', 'href' => url('author/sales.php')],
@@ -70,17 +70,15 @@ if ($role === 'customer') {
     $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM book_submissions WHERE submission_status = 'pending'")->fetchColumn();
     $flaggedPayCount = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE verification_status = 'flagged'")->fetchColumn();
     $pendingSubCount = (int)$pdo->query("SELECT COUNT(*) FROM author_subscriptions WHERE status = 'pending'")->fetchColumn();
-    $pendingDemoWdCount = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
     $menus = [
         ['key' => 'dashboard',     'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('admin/dashboard.php')],
         ['key' => 'cashfree',      'label' => 'Cashfree Easy Split', 'icon' => 'bi-qr-code-scan', 'href' => url('admin/cashfree.php')],
-        ['key' => 'demo_payments', 'label' => 'Demo Payments', 'badge' => $pendingDemoWdCount, 'icon' => 'bi-qr-code', 'href' => url('admin/demo_payments.php')],
         ['key' => 'reports',     'label' => 'Subscriptions & Reports', 'badge' => $pendingSubCount, 'icon' => 'bi-award', 'href' => url('admin/reports.php')],
         ['key' => 'submissions', 'label' => 'Book Approvals', 'badge' => $pendingCount, 'icon' => 'bi-check2-square', 'href' => url('admin/submissions.php')],
         ['key' => 'books',       'label' => 'Manage Books & Stock', 'icon' => 'bi-book', 'href' => url('admin/books.php')],
         ['key' => 'categories',  'label' => 'Categories', 'icon' => 'bi-tags', 'href' => url('admin/categories.php')],
         ['key' => 'orders',      'label' => 'Orders', 'icon' => 'bi-box-seam', 'href' => url('admin/orders.php')],
-        ['key' => 'shipping',    'label' => 'India Post Shipments', 'icon' => 'bi-truck', 'href' => url('admin/shipping.php')],
+        ['key' => 'shipping',    'label' => 'Blue Dart Shipments', 'icon' => 'bi-truck', 'href' => url('admin/shipping.php')],
         ['key' => 'payments',    'label' => 'Customer Payments', 'badge' => $flaggedPayCount, 'icon' => 'bi-credit-card', 'href' => url('admin/payments.php')],
         ['key' => 'customers',   'label' => 'Customers', 'icon' => 'bi-people', 'href' => url('admin/customers.php')],
         ['key' => 'authors',     'label' => 'Authors', 'icon' => 'bi-pen', 'href' => url('admin/authors.php')],
@@ -175,4 +173,10 @@ if ($role === 'customer') {
 
         <!-- Main Dashboard Content Area -->
         <main class="col-lg-10 bn-main-col px-3 px-md-4 py-4">
-            <?= render_flashes() ?>
+            <?php
+            echo render_flashes();
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+                csrf_token();
+                release_session_lock();
+            }
+            ?>

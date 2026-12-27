@@ -10,21 +10,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $action = trim((string)($_POST['action'] ?? ''));
 
-    // 1. Dispatch parcel via India Post Speed Post (or update after Admin correction unlock)
+    // 1. Dispatch parcel via Blue Dart (or update after Admin correction unlock)
     if ($action === 'dispatch_shipment') {
         $orderItemId = (int)($_POST['order_item_id'] ?? 0);
+        $courierService = 'Blue Dart';
         $consignment = normalize_consignment_number((string)($_POST['consignment_number'] ?? ''));
         $dispatchDate = trim((string)($_POST['dispatch_date'] ?? ''));
-        $confirmSpeedPost = isset($_POST['confirm_speed_post']);
+        $trackingUrlRaw = trim((string)($_POST['tracking_url'] ?? ''));
+        $shippingNotes = trim((string)($_POST['shipping_notes'] ?? ''));
+        $confirmCourier = isset($_POST['confirm_speed_post']) || isset($_POST['confirm_courier']);
 
         $errors = [];
-        if (!$confirmSpeedPost) {
-            $errors[] = 'Please confirm that the parcel was booked via India Post Speed Post.';
+        if (!$confirmCourier) {
+            $errors[] = 'Please confirm that the parcel was dispatched via Blue Dart.';
         }
 
-        $consCheck = validate_india_post_consignment($consignment);
+        $consCheck = validate_blue_dart_awb($consignment);
         if (!$consCheck['ok']) {
             $errors[] = $consCheck['error'];
+        }
+
+        $urlCheck = validate_tracking_url($trackingUrlRaw);
+        if (!$urlCheck['ok']) {
+            $errors[] = $urlCheck['error'];
+        }
+        $trackingUrl = $urlCheck['url'];
+
+        if (strlen($shippingNotes) > 2000) {
+            $errors[] = 'Shipped order information must be 2000 characters or fewer.';
         }
 
         $dtObj = DateTime::createFromFormat('Y-m-d', $dispatchDate);
@@ -69,26 +82,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Tracking details are locked after dispatch. Request an Admin-authorized correction if you need to fix a typo.');
                 }
 
-                // Validate uploaded booking receipt (mandatory on initial dispatch; optional only if updating after correction unlock)
+                // Optional Blue Dart booking receipt / waybill image
                 $hasNewFile = isset($_FILES['receipt_image']) && $_FILES['receipt_image']['error'] !== UPLOAD_ERR_NO_FILE;
-                if (!$existingShip || $hasNewFile) {
+                if ($hasNewFile) {
                     $rcptCheck = validate_shipping_receipt_upload($_FILES['receipt_image'] ?? []);
                     if (!$rcptCheck['ok']) {
                         throw new RuntimeException($rcptCheck['error']);
                     }
                     $savedReceipt = save_shipping_receipt_file($_FILES['receipt_image']['tmp_name'], $rcptCheck['ext']);
                     $receiptSha = $rcptCheck['sha256'];
-                } else {
+                } elseif ($existingShip) {
                     $savedReceipt = $existingShip['receipt_image'];
                     $receiptSha = $existingShip['receipt_sha256'];
+                } else {
+                    $savedReceipt = '';
+                    $receiptSha = '';
                 }
 
                 if ($existingShip) {
                     // Admin-authorized correction update, then immediately re-lock
                     $pdo->prepare("
                         UPDATE order_shipments
-                        SET courier_service = 'India Post Speed Post',
+                        SET courier_service = ?,
                             consignment_number = ?,
+                            tracking_url = ?,
+                            shipping_notes = ?,
                             receipt_image = ?,
                             receipt_sha256 = ?,
                             dispatch_date = ?,
@@ -96,19 +114,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             correction_requested = 0,
                             correction_status = 'none'
                         WHERE id = ?
-                    ")->execute([$consignment, $savedReceipt, $receiptSha, $dispatchDate, $existingShip['id']]);
+                    ")->execute([$courierService, $consignment, $trackingUrl, $shippingNotes !== '' ? $shippingNotes : null, $savedReceipt, $receiptSha, $dispatchDate, $existingShip['id']]);
                 } else {
                     $pdo->prepare("
                         INSERT INTO order_shipments (
                             order_id, order_item_id, author_id, courier_service,
-                            consignment_number, receipt_image, receipt_sha256,
-                            dispatch_date, shipping_status, is_locked
-                        ) VALUES (?, ?, ?, 'India Post Speed Post', ?, ?, ?, ?, 'shipped', 1)
+                            consignment_number, tracking_url, shipping_notes,
+                            receipt_image, receipt_sha256, dispatch_date, shipping_status, is_locked
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'shipped', 1)
                     ")->execute([
                         $item['order_id'],
                         $orderItemId,
                         $authorId,
+                        $courierService,
                         $consignment,
+                        $trackingUrl,
+                        $shippingNotes !== '' ? $shippingNotes : null,
                         $savedReceipt,
                         $receiptSha,
                         $dispatchDate,
@@ -139,8 +160,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (int)$item['order_id'],
                     $orderItemId,
                     'book_dispatched',
-                    'Book Dispatched via India Post Speed Post',
-                    'Your book "' . $item['book_title'] . '" (Order #' . $item['order_number'] . ') was dispatched by ' . $author['pen_name'] . ' on ' . $formattedDate . ' via India Post Speed Post.'
+                    'Book Dispatched via ' . $courierService,
+                    'Your book "' . $item['book_title'] . '" (Order #' . $item['order_number'] . ') was dispatched by ' . $author['pen_name'] . ' on ' . $formattedDate . ' via ' . $courierService . '.'
                 );
                 create_booknest_notification(
                     $pdo,
@@ -149,11 +170,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $orderItemId,
                     'tracking_added',
                     'Tracking Number Added: ' . $consignment,
-                    'India Post Speed Post consignment number ' . $consignment . ' was added for Order #' . $item['order_number'] . '. View your booking receipt and click Track My Book in My Orders.'
+                    $courierService . ' tracking number ' . $consignment . ' was added for Order #' . $item['order_number'] . '. Track your order from My Orders.'
                 );
 
                 $pdo->commit();
-                set_flash('success', 'India Post Speed Post details saved (Consignment: ' . $consignment . '). Order marked Shipped and customer notified in BookNest.');
+                set_flash('success', $courierService . ' shipping details saved (Tracking: ' . $consignment . '). Order marked Shipped and customer notified in BookNest.');
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -294,7 +315,8 @@ $sql = "
            o.order_number, o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode, o.created_at AS order_date,
            b.title AS book_title,
            p.payment_method,
-           os.id AS shipment_id, os.courier_service, os.consignment_number, os.dispatch_date, os.shipping_status,
+           os.id AS shipment_id, os.courier_service, os.consignment_number, os.tracking_url, os.shipping_notes,
+           os.receipt_image, os.dispatch_date, os.shipping_status,
            os.is_locked, os.correction_requested, os.correction_reason, os.correction_status, os.delivered_at
     FROM order_items oi
     INNER JOIN orders o ON o.id = oi.order_id
@@ -312,15 +334,15 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute([$authorId]);
 $shipments = $stmt->fetchAll();
 
-$pageTitle = 'India Post Shipping - ' . APP_NAME;
+$pageTitle = 'Blue Dart Shipping - ' . APP_NAME;
 $activeMenu = 'shipping';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h1 class="h4 fw-bold mb-0">India Post Speed Post Shipping</h1>
-        <p class="small text-muted mb-0">Pack and dispatch your physical books independently through India Post. BookNest charges 0% delivery commission.</p>
+        <h1 class="h4 fw-bold mb-0">Blue Dart Courier Shipping</h1>
+        <p class="small text-muted mb-0">Pack and dispatch your physical books independently through Blue Dart. BookNest charges 0% delivery commission.</p>
     </div>
     <div class="btn-group btn-group-sm">
         <a href="?status=ready" class="btn <?= $filter === 'ready' ? 'btn-primary' : 'btn-outline-primary' ?>">Ready to Ship</a>
@@ -331,8 +353,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 </div>
 
 <div class="alert alert-info small mb-4">
-    <strong><i class="bi bi-info-circle me-1"></i>Dispatch &amp; SMS Policy:</strong>
-    BookNest notifies customers inside their BookNest account when you submit your India Post consignment number and receipt. India Post's own SMS alerts depend on India Post's post office booking system and the customer mobile number recorded at booking.
+    <strong><i class="bi bi-info-circle me-1"></i>Dispatch &amp; Tracking Policy:</strong>
+    Enter the actual Blue Dart AWB / Tracking Number generated at dispatch. BookNest updates the order to Shipped and enables the official Blue Dart tracking link inside the customer's My Orders page.
 </div>
 
 <?php if ($shipments): ?>
@@ -372,17 +394,26 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <?php if (!empty($row['shipment_id'])): ?>
                         <div class="small">
                             <div><strong>Courier:</strong> <?= e($row['courier_service']) ?></div>
-                            <div><strong>Consignment No:</strong> <code><?= e($row['consignment_number']) ?></code></div>
+                            <div><strong>AWB / Tracking No:</strong> <code><?= e($row['consignment_number']) ?></code></div>
                             <div><strong>Dispatch Date:</strong> <?= e(date('d M Y', strtotime($row['dispatch_date']))) ?></div>
+                            <?php if (!empty($row['shipping_notes'])): ?>
+                                <div class="mt-2 p-2 rounded bg-subtle-blue border">
+                                    <strong>Shipped Order Info:</strong><br>
+                                    <?= nl2br(e($row['shipping_notes'])) ?>
+                                </div>
+                            <?php endif; ?>
                             <?php if (!empty($row['delivered_at'])): ?>
-                                <div class="text-success"><strong>Delivered On:</strong> <?= e(date('d M Y, H:i', strtotime($row['delivered_at']))) ?></div>
+                                <div class="text-success mt-1"><strong>Delivered On:</strong> <?= e(date('d M Y, H:i', strtotime($row['delivered_at']))) ?></div>
                             <?php endif; ?>
                             <div class="d-flex flex-wrap gap-2 mt-2">
-                                <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$row['shipment_id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
-                                    <i class="bi bi-receipt me-1"></i>View Booking Receipt
-                                </a>
-                                <a href="<?= e(INDIA_POST_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i>India Post Track &amp; Trace
+                                <?php if (!empty($row['receipt_image'])): ?>
+                                    <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$row['shipment_id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
+                                        <i class="bi bi-receipt me-1"></i>View Receipt
+                                    </a>
+                                <?php endif; ?>
+                                <?php $shipTrackUrl = !empty($row['tracking_url']) ? $row['tracking_url'] : BLUE_DART_TRACKING_URL; ?>
+                                <a href="<?= e($shipTrackUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Track Order Link
                                 </a>
                             </div>
                         </div>
@@ -397,33 +428,51 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <input type="hidden" name="order_item_id" value="<?= (int)$row['order_item_id'] ?>">
 
                             <h2 class="h6 fw-semibold mb-3">
-                                <?= !empty($row['shipment_id']) ? 'Update Corrected Tracking Details (Admin Unlocked)' : 'Enter India Post Speed Post Dispatch Details' ?>
+                                <?= !empty($row['shipment_id']) ? 'Update Corrected Blue Dart Tracking (Admin Unlocked)' : 'Enter Blue Dart Dispatch &amp; Tracking Details' ?>
                             </h2>
 
                             <div class="mb-2">
-                                <label class="form-label small fw-semibold">India Post Consignment / Tracking Number *</label>
-                                <input type="text" name="consignment_number" class="form-control form-control-sm"
-                                       placeholder="e.g., EE123456789IN"
-                                       value="<?= e($row['consignment_number'] ?? '') ?>" required>
-                                <div class="form-text">Standard 13-character Speed Post format (e.g., EE123456789IN) or valid India Post article number.</div>
+                                <label class="form-label small fw-semibold">Courier Partner</label>
+                                <input type="text" class="form-control form-control-sm" value="Blue Dart" readonly>
                             </div>
 
                             <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold">Blue Dart AWB / Tracking Number *</label>
+                                    <input type="text" name="consignment_number" class="form-control form-control-sm"
+                                           placeholder="e.g., 12345678901"
+                                           value="<?= e($row['consignment_number'] ?? '') ?>" required>
+                                </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-semibold">Dispatch Date *</label>
                                     <input type="date" name="dispatch_date" class="form-control form-control-sm"
                                            value="<?= e($row['dispatch_date'] ?? date('Y-m-d')) ?>" required>
                                 </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-semibold">Booking Receipt Image (JPG/PNG/WEBP) <?= empty($row['shipment_id']) ? '*' : '' ?></label>
-                                    <input type="file" name="receipt_image" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp" <?= empty($row['shipment_id']) ? 'required' : '' ?>>
-                                </div>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Order Tracking URL (Optional)</label>
+                                <input type="url" name="tracking_url" class="form-control form-control-sm"
+                                       placeholder="https://www.bluedart.com/tracking"
+                                       value="<?= e($row['tracking_url'] ?? '') ?>">
+                                <div class="form-text">Optional. Leave blank to automatically use the official Blue Dart tracking link (https://www.bluedart.com/tracking).</div>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Shipped Order Details / All Dispatch Information</label>
+                                <textarea name="shipping_notes" rows="3" class="form-control form-control-sm"
+                                          placeholder="Paste complete shipped order details here (e.g., Blue Dart Waybill, hub/branch, parcel weight, expected delivery date, or dispatch notes)..."><?= e($row['shipping_notes'] ?? '') ?></textarea>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Upload Blue Dart Receipt / Waybill Image (JPG/PNG/WEBP)</label>
+                                <input type="file" name="receipt_image" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp">
                             </div>
 
                             <div class="form-check mb-3">
                                 <input type="checkbox" id="spd<?= (int)$row['order_item_id'] ?>" name="confirm_speed_post" value="1" class="form-check-input" required>
                                 <label for="spd<?= (int)$row['order_item_id'] ?>" class="form-check-label small">
-                                    I confirm this book was dispatched via <strong>India Post Speed Post</strong>.
+                                    I confirm this book was dispatched via <strong>Blue Dart</strong> with this AWB tracking number.
                                 </label>
                             </div>
 
@@ -441,7 +490,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="confirm_delivered">
                                     <input type="hidden" name="shipment_id" value="<?= (int)$row['shipment_id'] ?>">
-                                    <button type="submit" class="btn btn-success btn-sm w-100" onclick="return confirm('Confirm that this India Post parcel has been delivered to the customer?');">
+                                    <button type="submit" class="btn btn-success btn-sm w-100" onclick="return confirm('Confirm that this Blue Dart parcel has been delivered to the customer?');">
                                         <i class="bi bi-check2-circle me-1"></i>Confirm Order Delivered
                                     </button>
                                 </form>

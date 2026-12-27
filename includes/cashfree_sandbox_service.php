@@ -55,7 +55,8 @@ function cashfree_sandbox_http_request(string $method, string $path, ?array $pay
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 25);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 
     if ($payload !== null) {
@@ -244,10 +245,19 @@ function cashfree_sandbox_ensure_vendor_row(PDO $pdo, int $authorId): array
  */
 function cashfree_sandbox_detect_outbound_ip(): ?string
 {
+    $cacheFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bn_outbound_ip.json';
+    if (is_file($cacheFile)) {
+        $cached = json_decode((string)@file_get_contents($cacheFile), true);
+        if (is_array($cached) && !empty($cached['ip']) && isset($cached['ts']) && (time() - (int)$cached['ts']) < 60) {
+            return (string)$cached['ip'];
+        }
+    }
+
     foreach (['https://api.ipify.org', 'https://ifconfig.me/ip'] as $probeUrl) {
         $ch = curl_init($probeUrl);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 2);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         $raw = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -256,6 +266,7 @@ function cashfree_sandbox_detect_outbound_ip(): ?string
         if ($code === 200 && is_string($raw)) {
             $ip = trim($raw);
             if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                @file_put_contents($cacheFile, json_encode(['ip' => $ip, 'ts' => time()]), LOCK_EX);
                 return $ip;
             }
         }
@@ -432,6 +443,22 @@ function cashfree_sandbox_retry_all_vendors(PDO $pdo): array
             if (!empty($res['blocked_ip'])) {
                 $blockedIps[$res['blocked_ip']] = true;
             }
+            // If Cashfree rejected due to IP whitelisting, stop probing more authors on rotating NAT IPs
+            if (!empty($res['ip_whitelist_blocked'])) {
+                $ipLabel = $res['blocked_ip'] ?: 'current outbound IP';
+                $msg = 'The IP address ' . $ipLabel . ' is not on the whitelist of your Cashfree merchant account. Easy Split vendor APIs require a static public IPv4 in Cashfree Dashboard -> Payment Gateway -> Developers -> IP Whitelisting.';
+                foreach ($rows as $remRow) {
+                    if ((int)$remRow['author_id'] === (int)$row['author_id']) {
+                        continue;
+                    }
+                    $pdo->prepare("
+                        UPDATE author_vendors
+                        SET onboarding_status = 'API_ERROR', last_api_response = ?
+                        WHERE cashfree_vendor_id = ? AND onboarding_status != 'ACTIVE'
+                    ")->execute([$msg, $remRow['cashfree_vendor_id']]);
+                }
+                break;
+            }
         }
     }
 
@@ -494,30 +521,35 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         throw new RuntimeException('Cashfree Sandbox credentials are not configured in .env. Please add CASHFREE_APP_ID and CASHFREE_SECRET_KEY first.');
     }
 
-    // Attempt automatic vendor onboarding for any new or non-ACTIVE cart authors before locking rows
+    // Attempt automatic vendor onboarding for pending cart authors only when Easy Split API isn't already known to be IP-blocked
     $preItems = demo_fetch_cart_items($pdo, (int)$user['id']);
     if (!$preItems) {
         throw new RuntimeException('Your cart is empty.');
     }
-    $preSeenAuthors = [];
-    foreach ($preItems as $pItem) {
-        $pAid = (int)$pItem['author_id'];
-        if (isset($preSeenAuthors[$pAid])) {
-            continue;
-        }
-        $preSeenAuthors[$pAid] = true;
-        $preVendor = cashfree_sandbox_ensure_vendor_row($pdo, $pAid);
-        if (($preVendor['onboarding_status'] ?? 'PENDING') !== 'ACTIVE') {
-            try {
-                cashfree_sandbox_onboard_vendor($pdo, $pAid);
-            } catch (Throwable $e) {
-                // Non-blocking: if Cashfree vendor API rejects (e.g. IP whitelist), direct PG + author ledger handles checkout
+    $cachedEs = cashfree_sandbox_get_cached_easy_split_status($pdo);
+    $esCheck = ($cachedEs['status'] === 'ACTIVE')
+        ? ['ok' => true, 'status' => 'ACTIVE', 'message' => 'Easy Split is ACTIVE']
+        : cashfree_sandbox_fetch_easy_split_status($pdo, null);
+    $esActive = ($esCheck['ok'] && ($esCheck['status'] ?? '') === 'ACTIVE');
+
+    if ($esActive) {
+        $preSeenAuthors = [];
+        foreach ($preItems as $pItem) {
+            $pAid = (int)$pItem['author_id'];
+            if (isset($preSeenAuthors[$pAid])) {
+                continue;
+            }
+            $preSeenAuthors[$pAid] = true;
+            $preVendor = cashfree_sandbox_ensure_vendor_row($pdo, $pAid);
+            if (($preVendor['onboarding_status'] ?? 'PENDING') !== 'ACTIVE') {
+                try {
+                    cashfree_sandbox_onboard_vendor($pdo, $pAid);
+                } catch (Throwable $e) {
+                    // Non-blocking: direct PG + author ledger handles checkout
+                }
             }
         }
     }
-
-    $esCheck = cashfree_sandbox_fetch_easy_split_status($pdo, null);
-    $esActive = ($esCheck['ok'] && ($esCheck['status'] ?? '') === 'ACTIVE');
 
     $pdo->beginTransaction();
     try {
@@ -579,11 +611,12 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
 
         $isSingleAuthor = ($authorCount === 1);
 
-        // Multi-author orders require Easy Split ACTIVE when Easy Split is gated (HOLD / RISK_APPROVAL_PENDING / RISK_REJECTED).
-        // When Easy Split is ACTIVE (or for single-author orders): attach order_splits if all cart authors are ACTIVE on Cashfree;
-        // otherwise proceed with a direct Cashfree PG order + exact 0%-commission per-author allocation ledger (never blocking customers or faking vendor ACTIVE).
-        if (!$isSingleAuthor && !$esActive) {
-            throw new RuntimeException('Cashfree Easy Split is not ACTIVE in Sandbox (Current status: ' . ($esCheck['status'] ?? 'UNKNOWN') . ' — ' . ($esCheck['message'] ?? '') . '). Enable Easy Split in Admin Dashboard first.');
+        // Block multi-author split orders ONLY on explicit Cashfree compliance holds (HOLD / RISK_REJECTED).
+        // When Easy Split vendor/status APIs fail due to rotating ISP IP whitelisting (API_ERROR / NOT_ACTIVE),
+        // proceed via direct Cashfree PG order + exact 0%-commission per-author allocation ledger.
+        $esStatus = strtoupper((string)($esCheck['status'] ?? 'UNKNOWN'));
+        if (!$isSingleAuthor && in_array($esStatus, ['HOLD', 'RISK_REJECTED'], true)) {
+            throw new RuntimeException('Cashfree Easy Split is gated in Sandbox (Status: ' . $esStatus . ' — ' . ($esCheck['message'] ?? '') . ').');
         }
         $applyEasySplit = ($esActive && $allAuthorsActive);
 
@@ -900,7 +933,7 @@ function cashfree_sandbox_apply_verified_payment_state(PDO $pdo, string $merchan
                 ]);
             }
 
-            $targetOrderStatus = $hasPhysical ? 'processing' : 'completed';
+            $targetOrderStatus = $hasPhysical ? 'placed' : 'completed';
             $pdo->prepare("UPDATE orders SET payment_status = 'paid', order_status = ? WHERE id = ?")
                 ->execute([$targetOrderStatus, $orderId]);
 

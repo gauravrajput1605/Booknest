@@ -26,7 +26,8 @@ if ($orders) {
     $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
     $itemsStmt = $pdo->prepare("
         SELECT oi.*, b.title, b.ebook_file, a.pen_name AS author_name,
-               os.id AS shipment_id, os.courier_service, os.consignment_number, os.dispatch_date, os.shipping_status, os.delivered_at
+               os.id AS shipment_id, os.courier_service, os.consignment_number, os.tracking_url, os.shipping_notes,
+               os.receipt_image, os.dispatch_date, os.shipping_status, os.delivered_at
         FROM order_items oi
         INNER JOIN books b ON b.id = oi.book_id
         INNER JOIN authors a ON a.id = b.author_id
@@ -102,20 +103,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <?php elseif (!empty($order['cf_merchant_order_id'])): ?>
                         <div class="mt-1">
                             <a href="<?= e(url('customer/cashfree_pay.php?order_id=' . urlencode($order['cf_merchant_order_id']))) ?>" class="small text-decoration-none">
-                                <i class="bi bi-receipt me-1"></i>View Cashfree Sandbox Receipt
-                            </a>
-                        </div>
-                    <?php endif; ?>
-                    <?php if (!empty($order['demo_session_token']) && $order['demo_session_status'] === 'pending'): ?>
-                        <div class="mt-2">
-                            <a href="<?= e(url('customer/demo_payment.php?session=' . urlencode($order['demo_session_token']))) ?>" class="btn btn-primary btn-sm">
-                                <i class="bi bi-qr-code me-1"></i>Complete Demo Payment
-                            </a>
-                        </div>
-                    <?php elseif (!empty($order['demo_session_token'])): ?>
-                        <div class="mt-1">
-                            <a href="<?= e(url('customer/demo_payment.php?session=' . urlencode($order['demo_session_token']))) ?>" class="small text-decoration-none">
-                                <i class="bi bi-receipt me-1"></i>View Demo Payment Receipt
+                                <i class="bi bi-receipt me-1"></i>View Cashfree Receipt
                             </a>
                         </div>
                     <?php endif; ?>
@@ -134,8 +122,17 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         || $order['payment_status'] === 'paid'
                         || ($hasPhysical && $allPhysicalApproved && in_array($order['order_status'], ['processing', 'shipped', 'delivered', 'completed'], true) && $order['verification_status'] !== 'rejected'));
                     $displayOrderStatus = $order['order_status'];
-                    if ($isVerified && $hasPhysical && $displayOrderStatus === 'placed') {
-                        $displayOrderStatus = 'processing';
+                    if ($isVerified && $hasPhysical && $displayOrderStatus === 'processing') {
+                        $hasAnyShipment = false;
+                        foreach ($items as $itCheck) {
+                            if (!empty($itCheck['shipment_id'])) {
+                                $hasAnyShipment = true;
+                                break;
+                            }
+                        }
+                        if (!$hasAnyShipment) {
+                            $displayOrderStatus = 'placed';
+                        }
                     }
                     ?>
                     <?php if ($isVerified): ?>
@@ -217,7 +214,15 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                         <?php elseif ($isVerified || $item['author_approval_status'] === 'approved'): ?>
                                             <span class="badge bg-success">Payment Verified</span>
                                             <span class="badge bg-<?= e(status_badge_class($displayOrderStatus)) ?>">
-                                                <?= $displayOrderStatus === 'processing' ? 'Order Processing' : e(status_label($displayOrderStatus)) ?>
+                                                <?php
+                                                if ($displayOrderStatus === 'placed') {
+                                                    echo 'Order Placed';
+                                                } elseif ($displayOrderStatus === 'processing') {
+                                                    echo 'Order Processing';
+                                                } else {
+                                                    echo e(status_label($displayOrderStatus));
+                                                }
+                                                ?>
                                             </span>
                                         <?php else: ?>
                                             <span class="badge bg-<?= e(status_badge_class($order['order_status'])) ?>">
@@ -227,29 +232,46 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                     <?php endif; ?>
                                 </td>
                             </tr>
-                            <?php if ($item['format_type'] === 'physical' && !empty($item['shipment_id'])): ?>
+                            <?php if ($item['format_type'] === 'physical' && !empty($item['shipment_id']) && !empty($item['consignment_number'])): ?>
+                                <?php $isShippedOrLater = in_array($displayOrderStatus, ['shipped', 'delivered', 'completed'], true); ?>
                                 <tr class="bg-subtle-blue">
-                                    <td colspan="6" class="small py-2 px-3">
-                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                            <div>
-                                                <span class="fw-semibold"><i class="bi bi-truck me-1 text-primary"></i><?= e($item['courier_service']) ?></span> &bull;
-                                                <strong>Order ID:</strong> #<?= e($order['order_number']) ?> &bull;
-                                                <strong>Book:</strong> <?= e($item['title']) ?> &bull;
-                                                <strong>Author:</strong> <?= e($item['author_name']) ?><br>
-                                                <strong>Consignment Number:</strong> <code><?= e($item['consignment_number']) ?></code> &bull;
-                                                <strong>Dispatch Date:</strong> <?= e(date('d M Y', strtotime($item['dispatch_date']))) ?> &bull;
-                                                <strong>Shipping Status:</strong>
-                                                <span class="badge bg-<?= e(status_badge_class($item['shipping_status'])) ?>"><?= e(ucfirst($item['shipping_status'])) ?></span>
+                                    <td colspan="6" class="small py-3 px-3">
+                                        <?php if ($isShippedOrLater): ?>
+                                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+                                                <div>
+                                                    <div class="fw-semibold text-navy mb-1">
+                                                        <i class="bi bi-truck me-1 text-primary"></i>Courier: Blue Dart
+                                                        <span class="badge bg-<?= e(status_badge_class($item['shipping_status'])) ?> ms-2"><?= e(ucfirst($item['shipping_status'])) ?></span>
+                                                    </div>
+                                                    <div class="text-navy mb-1">Your book has been shipped. Track your parcel using your Blue Dart tracking number.</div>
+                                                    <div class="text-muted">
+                                                        <strong>Dispatch Date:</strong> <?= e(date('d M Y', strtotime($item['dispatch_date']))) ?> &bull;
+                                                        <strong>Blue Dart AWB / Tracking Number:</strong> <code><?= e($item['consignment_number']) ?></code>
+                                                    </div>
+                                                    <?php if (!empty($item['shipping_notes'])): ?>
+                                                        <div class="mt-2 p-2 rounded bg-white border">
+                                                            <strong class="text-navy">Shipped Order Details:</strong>
+                                                            <div class="text-muted mt-1"><?= nl2br(e($item['shipping_notes'])) ?></div>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                                    <?php if (!empty($item['receipt_image'])): ?>
+                                                        <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$item['shipment_id'])) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">
+                                                            <i class="bi bi-receipt me-1"></i>Shipping Receipt
+                                                        </a>
+                                                    <?php endif; ?>
+                                                    <?php $custTrackUrl = !empty($item['tracking_url']) ? $item['tracking_url'] : BLUE_DART_TRACKING_URL; ?>
+                                                    <a href="<?= e($custTrackUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                                                        <i class="bi bi-box-arrow-up-right me-1"></i>Track My Order
+                                                    </a>
+                                                </div>
                                             </div>
-                                            <div class="d-flex flex-wrap gap-2">
-                                                <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$item['shipment_id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
-                                                    <i class="bi bi-receipt me-1"></i>India Post Booking Receipt
-                                                </a>
-                                                <a href="<?= e(INDIA_POST_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
-                                                    <i class="bi bi-box-arrow-up-right me-1"></i>Track My Book
-                                                </a>
+                                        <?php else: ?>
+                                            <div class="text-muted">
+                                                <i class="bi bi-truck me-1 text-primary"></i><strong>Courier:</strong> Blue Dart &bull; Dispatch details recorded (tracking activates once Shipped).
                                             </div>
-                                        </div>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endif; ?>

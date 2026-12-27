@@ -95,10 +95,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $orderItemId,
                         'order_accepted',
                         'Order Accepted by Author',
-                        'Author ' . $author['pen_name'] . ' accepted Order #' . $item['order_number'] . ' for "' . $item['title'] . '" and is preparing it for India Post Speed Post dispatch.'
+                        'Author ' . $author['pen_name'] . ' accepted Order #' . $item['order_number'] . ' for "' . $item['title'] . '" and is preparing it for Blue Dart dispatch.'
                     );
                 }
-                set_flash('success', $item['format_type'] === 'ebook' ? 'Payment verified and eBook unlocked for customer.' : 'Physical book order approved. You can now enter India Post Speed Post tracking in India Post Shipping.');
+                set_flash('success', $item['format_type'] === 'ebook' ? 'Payment verified and eBook unlocked for customer.' : 'Physical book order approved. You can now enter Blue Dart AWB tracking in Blue Dart Shipping.');
             } else {
                 $newEbookAccess = ($item['format_type'] === 'ebook') ? 'revoked' : $item['ebook_access'];
                 $pdo->prepare("

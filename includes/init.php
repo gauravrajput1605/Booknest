@@ -15,7 +15,8 @@ require_once __DIR__ . '/shipping_helpers.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
 
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
@@ -47,16 +48,24 @@ initialize_demo_passwords();
 function initialize_demo_passwords(): void
 {
     static $checked = false;
-    if ($checked) {
+    if ($checked || !empty($_SESSION['bn_pw_done'])) {
         return;
     }
     $checked = true;
+
+    $flagFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bn_demo_pw_done.flag';
+    if (is_file($flagFile)) {
+        $_SESSION['bn_pw_done'] = 1;
+        return;
+    }
 
     try {
         $pdo = get_db();
         $stmt = $pdo->query("SELECT id, email FROM users WHERE password_hash = 'NEEDS_PASSWORD_INIT'");
         $rows = $stmt->fetchAll();
         if (!$rows) {
+            @file_put_contents($flagFile, '1', LOCK_EX);
+            $_SESSION['bn_pw_done'] = 1;
             return;
         }
 
@@ -89,6 +98,17 @@ function csrf_token(): string
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
     return $_SESSION['csrf_token'];
+}
+
+/**
+ * Release PHP's exclusive session file lock once session writes are finished,
+ * preventing concurrent tabs/AJAX/downloads from queuing behind one another.
+ */
+function release_session_lock(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
 }
 
 function csrf_field(): string

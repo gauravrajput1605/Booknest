@@ -130,15 +130,15 @@ $shipments = $pdo->query($sql)->fetchAll();
 
 $pendingCorr = (int)$pdo->query("SELECT COUNT(*) FROM order_shipments WHERE correction_status = 'pending_admin'")->fetchColumn();
 
-$pageTitle = 'India Post Shipments - ' . APP_NAME;
+$pageTitle = 'Blue Dart Shipments - ' . APP_NAME;
 $activeMenu = 'shipping';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h1 class="h4 fw-bold mb-0">India Post Speed Post Shipments</h1>
-        <p class="small text-muted mb-0">Monitor author-dispatched parcels, booking receipts, and tracking correction requests.</p>
+        <h1 class="h4 fw-bold mb-0">Blue Dart Parcel Shipments</h1>
+        <p class="small text-muted mb-0">Monitor author-dispatched Blue Dart parcels, AWB tracking numbers, receipts, and correction requests.</p>
     </div>
     <div class="btn-group btn-group-sm">
         <a href="?filter=all" class="btn <?= $filter === 'all' ? 'btn-primary' : 'btn-outline-primary' ?>">All</a>
@@ -177,6 +177,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <td class="small">
                                 <code><?= e($sh['consignment_number']) ?></code>
                                 <div class="text-muted"><?= e($sh['courier_service']) ?></div>
+                                <?php if (!empty($sh['shipping_notes'])): ?>
+                                    <div class="text-muted mt-1" style="max-width: 240px; white-space: normal;"><?= nl2br(e($sh['shipping_notes'])) ?></div>
+                                <?php endif; ?>
                                 <?php if ($sh['correction_status'] === 'pending_admin'): ?>
                                     <div class="text-primary fw-semibold mt-1">Correction requested: <?= e($sh['correction_reason']) ?></div>
                                 <?php elseif ((int)$sh['is_locked'] === 0): ?>
@@ -185,9 +188,13 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             </td>
                             <td class="small"><?= e(date('d M Y', strtotime($sh['dispatch_date']))) ?></td>
                             <td>
-                                <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$sh['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
-                                    <i class="bi bi-receipt me-1"></i>Receipt
-                                </a>
+                                <?php if (!empty($sh['receipt_image'])): ?>
+                                    <a href="<?= e(url('view_shipping_receipt.php?shipment_id=' . (int)$sh['id'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm">
+                                        <i class="bi bi-receipt me-1"></i>Receipt
+                                    </a>
+                                <?php else: ?>
+                                    <span class="small text-muted">N/A</span>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <span class="badge bg-<?= e(status_badge_class($sh['shipping_status'])) ?>">
@@ -196,7 +203,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             </td>
                             <td class="text-nowrap">
                                 <div class="d-flex flex-wrap gap-1">
-                                    <a href="<?= e(INDIA_POST_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Track</a>
+                                    <a href="<?= e(!empty($sh['tracking_url']) ? $sh['tracking_url'] : BLUE_DART_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Track</a>
                                     <?php if ($sh['shipping_status'] === 'shipped'): ?>
                                         <form method="POST" action="<?= e(url('admin/shipping.php')) ?>" class="d-inline">
                                             <?= csrf_field() ?>
@@ -217,7 +224,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <tr><td colspan="7" class="text-center text-muted py-4">No India Post shipments found.</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted py-4">No Blue Dart shipments found.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

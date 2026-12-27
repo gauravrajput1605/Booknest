@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $stmt = $pdo->prepare("
     SELECT n.*, o.order_number,
-           os.id AS shipment_id, os.consignment_number
+           os.id AS shipment_id, os.consignment_number, os.tracking_url
     FROM notifications n
     LEFT JOIN orders o ON o.id = n.order_id
     LEFT JOIN order_shipments os ON os.order_item_id = n.order_item_id
@@ -40,7 +40,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <h1 class="h4 fw-bold mb-0">BookNest Notifications</h1>
-        <p class="small text-muted mb-0">Order acceptance, India Post Speed Post dispatch, tracking updates, and delivery confirmations.</p>
+        <p class="small text-muted mb-0">Order acceptance, Blue Dart dispatch, tracking updates, and delivery confirmations.</p>
     </div>
     <?php if ($notifications): ?>
         <form method="POST" action="<?= e(url('customer/notifications.php')) ?>">
@@ -52,8 +52,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 </div>
 
 <div class="alert alert-info small mb-4">
-    <strong><i class="bi bi-info-circle me-1"></i>About SMS Alerts:</strong>
-    BookNest provides in-app order and tracking notifications here. Any India Post SMS updates depend on India Post's own post office booking system and the mobile number recorded on the parcel.
+    <strong><i class="bi bi-info-circle me-1"></i>About Tracking &amp; Alerts:</strong>
+    BookNest provides in-app order and tracking notifications here. You can track dispatched physical book parcels directly on Blue Dart using your AWB tracking number.
 </div>
 
 <?php if ($notifications): ?>
@@ -76,8 +76,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                 <a href="<?= e(url('customer/orders.php')) ?>" class="btn btn-outline-primary btn-sm">View Order</a>
                             <?php endif; ?>
                             <?php if (!empty($n['consignment_number'])): ?>
-                                <a href="<?= e(INDIA_POST_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i>Track My Book
+                                <a href="<?= e(!empty($n['tracking_url']) ? $n['tracking_url'] : BLUE_DART_TRACKING_URL) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>Track My Order
                                 </a>
                             <?php endif; ?>
                         </div>

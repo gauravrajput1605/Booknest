@@ -62,7 +62,7 @@ require_once __DIR__ . '/includes/navbar.php';
                 <span class="bn-hero-eyebrow"><i class="bi bi-bookmark-star"></i> Handpicked Launch Catalog &bull; eBooks &amp; Print</span>
                 <h1 class="bn-hero-title mb-3">Discover Handbooks, Textbooks &amp; Stories Worth Keeping.</h1>
                 <p class="bn-hero-lead mb-4">
-                    Download instant study PDFs right after verification, or order printed paperback editions tracked pan-India through India Post Speed Post.
+                    Download instant study PDFs right after verification, or order printed paperback editions tracked pan-India through Blue Dart.
                 </p>
 
                 <!-- Quick Catalog Search -->
@@ -196,7 +196,7 @@ require_once __DIR__ . '/includes/navbar.php';
                         </div>
                         <div class="col-4 border-start border-end">
                             <strong class="d-block text-navy"><i class="bi bi-geo-alt text-primary me-1"></i>Pan-India</strong>
-                            <span class="text-muted">Speed Post</span>
+                            <span class="text-muted">Blue Dart</span>
                         </div>
                         <div class="col-4">
                             <strong class="d-block text-navy"><i class="bi bi-shield-check text-success me-1"></i>100% Payout</strong>
@@ -226,8 +226,8 @@ require_once __DIR__ . '/includes/navbar.php';
                 <div class="d-flex align-items-center gap-3">
                     <span class="bn-feature-icon"><i class="bi bi-truck"></i></span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">India Post Tracked</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">Consignment &amp; receipt proof</div>
+                        <div class="fw-semibold" style="font-size: 0.9rem;">Blue Dart Tracked</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">AWB tracking &amp; parcel updates</div>
                     </div>
                 </div>
             </div>

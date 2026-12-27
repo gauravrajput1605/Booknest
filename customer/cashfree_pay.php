@@ -95,7 +95,6 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="badge bg-info">CASHFREE SANDBOX MODE</span>
             <span class="badge bg-success"><?= !empty($cfOrder['easy_split_applied']) ? 'EASY SPLIT' : (count($allocations) > 1 ? 'MULTI-AUTHOR ALLOCATION' : 'DIRECT TO AUTHOR') ?></span>
             <span class="small text-muted">Order #<?= e($cfOrder['merchant_order_id']) ?></span>
         </div>
@@ -152,7 +151,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                 <?php elseif ($it['format_type'] === 'ebook'): ?>
                                     <span class="badge bg-success">Unlocked</span>
                                 <?php else: ?>
-                                    <span class="badge bg-primary">Ready for Author Dispatch</span>
+                                    <span class="badge bg-info"><?= $cfOrder['bn_order_status'] === 'shipped' ? 'Order Shipped' : ($cfOrder['bn_order_status'] === 'delivered' ? 'Order Delivered' : 'Order Placed') ?></span>
                                 <?php endif; ?>
                             </td>
                         </tr>

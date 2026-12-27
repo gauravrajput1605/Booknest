@@ -248,7 +248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     null,
                     'order_accepted',
                     'Cash on Delivery Order Accepted',
-                    'Your Cash on Delivery order #' . $orderNumber . ' has been accepted and queued with the author for India Post Speed Post dispatch.'
+                    'Your Cash on Delivery order #' . $orderNumber . ' has been accepted and queued with the author for Blue Dart dispatch.'
                 );
 
                 $pdo->prepare("DELETE FROM cart WHERE user_id = ?")->execute([$user['id']]);
@@ -380,7 +380,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 
                 <div id="codNoticeBox" class="alert alert-info small <?= $selectedMethod === 'cod' ? '' : 'd-none' ?> mb-0">
                     <strong><i class="bi bi-cash-coin me-1"></i>Cash on Delivery Selected:</strong>
-                    You will pay <strong><?= e(format_price($totalAmount)) ?></strong> in cash when your physical book is delivered. Your order goes straight to the author for India Post Speed Post dispatch.
+                    You will pay <strong><?= e(format_price($totalAmount)) ?></strong> in cash when your physical book is delivered. Your order goes straight to the author for Blue Dart dispatch.
                 </div>
             </div>
         </div>

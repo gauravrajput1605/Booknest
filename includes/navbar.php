@@ -99,14 +99,13 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
                             <?php elseif ($currentUser['role'] === 'author'): ?>
                                 <li><a class="dropdown-item small" href="<?= e(url('author/subscription.php')) ?>"><i class="bi bi-award me-2"></i>Subscription</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('author/orders.php')) ?>"><i class="bi bi-box-seam me-2"></i>Customer Orders</a></li>
-                                <li><a class="dropdown-item small" href="<?= e(url('author/shipping.php')) ?>"><i class="bi bi-truck me-2"></i>India Post Shipping</a></li>
+                                <li><a class="dropdown-item small" href="<?= e(url('author/shipping.php')) ?>"><i class="bi bi-truck me-2"></i>Blue Dart Shipping</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('author/submit_book.php')) ?>"><i class="bi bi-plus-square me-2"></i>Submit a Book</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('author/sales.php')) ?>"><i class="bi bi-graph-up me-2"></i>Sales History</a></li>
                             <?php elseif ($currentUser['role'] === 'admin'): ?>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/cashfree.php')) ?>"><i class="bi bi-qr-code-scan me-2"></i>Cashfree Easy Split</a></li>
-                                <li><a class="dropdown-item small" href="<?= e(url('admin/demo_payments.php')) ?>"><i class="bi bi-qr-code me-2"></i>Demo Payments</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/reports.php')) ?>"><i class="bi bi-award me-2"></i>Subscriptions &amp; Reports</a></li>
-                                <li><a class="dropdown-item small" href="<?= e(url('admin/shipping.php')) ?>"><i class="bi bi-truck me-2"></i>India Post Shipments</a></li>
+                                <li><a class="dropdown-item small" href="<?= e(url('admin/shipping.php')) ?>"><i class="bi bi-truck me-2"></i>Blue Dart Shipments</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/submissions.php')) ?>"><i class="bi bi-check2-square me-2"></i>Book Approvals</a></li>
                             <?php endif; ?>
                             <li><hr class="dropdown-divider"></li>
@@ -126,6 +125,10 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
 <main class="flex-grow-1">
 <?php
 $flashHtml = render_flashes();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    csrf_token();
+    release_session_lock();
+}
 if ($flashHtml !== ''): ?>
     <div class="container mt-3">
         <?= $flashHtml ?>

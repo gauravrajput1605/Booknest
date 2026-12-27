@@ -1,6 +1,6 @@
 <?php
 /**
- * India Post Speed Post Shipping Validation, Protected Receipt Storage & BookNest Notifications
+ * Blue Dart Shipping Validation, Protected Receipt Storage & BookNest Notifications
  */
 
 function normalize_consignment_number(string $raw): string
@@ -45,12 +45,63 @@ function validate_india_post_consignment(string $consignment): array
 }
 
 /**
- * Validate uploaded India Post booking receipt image.
+ * Validate Blue Dart AWB / Tracking Number format (no API calls).
+ * Returns ['ok' => bool, 'error' => ?string, 'format_note' => string]
+ */
+function validate_blue_dart_awb(string $awb): array
+{
+    if ($awb === '') {
+        return ['ok' => false, 'error' => 'Blue Dart AWB / Tracking Number is mandatory.', 'format_note' => ''];
+    }
+    if (preg_match('/^(.)\1+$/', $awb)) {
+        return ['ok' => false, 'error' => 'The Blue Dart AWB tracking number appears invalid.', 'format_note' => ''];
+    }
+    if (preg_match('/^(?=.*\d)[A-Z0-9]{8,20}$/', $awb)) {
+        return ['ok' => true, 'error' => null, 'format_note' => 'Valid Blue Dart AWB / tracking format'];
+    }
+
+    return [
+        'ok' => false,
+        'error' => 'Invalid Blue Dart AWB format. Enter an 8-20 character alphanumeric or numeric Blue Dart tracking number (e.g., 12345678901).',
+        'format_note' => '',
+    ];
+}
+
+/**
+ * Dispatch Blue Dart tracking number validation.
+ */
+function validate_courier_tracking(string $courierService, string $trackingNumber): array
+{
+    return validate_blue_dart_awb($trackingNumber);
+}
+
+/**
+ * Validate optional author-provided order tracking link (defaults to official Blue Dart URL).
+ * Returns ['ok' => bool, 'url' => string, 'error' => ?string]
+ */
+function validate_tracking_url(string $rawUrl): array
+{
+    $url = trim($rawUrl);
+    if ($url === '') {
+        return ['ok' => true, 'url' => BLUE_DART_TRACKING_URL, 'error' => null];
+    }
+    if (strlen($url) > 500 || filter_var($url, FILTER_VALIDATE_URL) === false) {
+        return ['ok' => false, 'url' => '', 'error' => 'Please enter a valid Order Tracking Link (starting with https:// or http://).'];
+    }
+    $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return ['ok' => false, 'url' => '', 'error' => 'Order Tracking Link must start with https:// or http://.'];
+    }
+    return ['ok' => true, 'url' => $url, 'error' => null];
+}
+
+/**
+ * Validate uploaded shipping booking receipt image (optional for Blue Dart).
  */
 function validate_shipping_receipt_upload(array $file): array
 {
     if (!isset($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
-        return ['ok' => false, 'error' => 'India Post booking receipt image upload is mandatory.'];
+        return ['ok' => false, 'error' => 'Booking receipt image file is missing.'];
     }
     if ($file['error'] !== UPLOAD_ERR_OK) {
         return ['ok' => false, 'error' => 'Booking receipt upload failed (error code ' . $file['error'] . ').'];
@@ -111,7 +162,7 @@ function save_shipping_receipt_file(string $tmpPath, string $ext): string
     $filename = 'receipt_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
     $dest = UPLOAD_SHIPPING_RECEIPTS_PATH . '/' . $filename;
     if (!move_uploaded_file($tmpPath, $dest)) {
-        throw new RuntimeException('Could not save India Post booking receipt securely.');
+        throw new RuntimeException('Could not save shipping booking receipt securely.');
     }
     return $filename;
 }

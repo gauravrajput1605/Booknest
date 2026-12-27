@@ -1,4 +1,4 @@
-﻿-- ============================================================================
+-- ============================================================================
 -- BookNest - Book Publication & Selling Platform
 -- MySQL Database Schema & Initial Sample Data
 -- Compatible with MySQL 5.7+ / MariaDB 10.4+ (XAMPP)
@@ -419,14 +419,16 @@ CREATE TABLE `subscription_payment_proofs` (
   CONSTRAINT `fk_sub_proofs_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 19. Order Shipments Table (Author-Managed India Post Speed Post Dispatch)
+-- 19. Order Shipments Table (Author-Managed Blue Dart Dispatch)
 CREATE TABLE `order_shipments` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id` INT UNSIGNED NOT NULL,
   `order_item_id` INT UNSIGNED NOT NULL,
   `author_id` INT UNSIGNED NOT NULL,
-  `courier_service` VARCHAR(80) NOT NULL DEFAULT 'India Post Speed Post',
+  `courier_service` VARCHAR(80) NOT NULL DEFAULT 'Blue Dart',
   `consignment_number` VARCHAR(30) NOT NULL,
+  `tracking_url` VARCHAR(500) DEFAULT NULL,
+  `shipping_notes` TEXT DEFAULT NULL,
   `receipt_image` VARCHAR(255) NOT NULL,
   `receipt_sha256` CHAR(64) NOT NULL,
   `dispatch_date` DATE NOT NULL,
@@ -872,11 +874,11 @@ INSERT INTO `reviews` (`book_id`, `user_id`, `rating`, `comment`, `status`, `cre
 (1, 4, 5, 'Very clear explanations of PDO and MySQL joins. Helped me build my final-year diploma project smoothly.', 'visible', '2026-12-05 10:15:00'),
 (2, 4, 5, 'Beautifully written and the paperback print quality is crisp. Loved every chapter.', 'visible', '2026-12-06 18:05:00');
 
-INSERT INTO `order_shipments` (`id`, `order_id`, `order_item_id`, `author_id`, `courier_service`, `consignment_number`, `receipt_image`, `receipt_sha256`, `dispatch_date`, `shipping_status`, `is_locked`, `delivered_at`) VALUES
-(1, 1, 2, 2, 'India Post Speed Post', 'EE412345678IN', 'seed_receipt_1.png', '196227876b8ae6e2486ce6ab6b78ce0bf8d1b0874bbbc1eb9d8680bb97e33e09', '2026-12-05', 'delivered', 1, '2026-12-07 14:15:00');
+INSERT INTO `order_shipments` (`id`, `order_id`, `order_item_id`, `author_id`, `courier_service`, `consignment_number`, `tracking_url`, `shipping_notes`, `receipt_image`, `receipt_sha256`, `dispatch_date`, `shipping_status`, `is_locked`, `delivered_at`) VALUES
+(1, 1, 2, 2, 'Blue Dart', '40123456789', 'https://www.bluedart.com/tracking', 'Sample Blue Dart shipment delivered to Pune hub.', 'seed_receipt_1.png', '196227876b8ae6e2486ce6ab6b78ce0bf8d1b0874bbbc1eb9d8680bb97e33e09', '2026-12-05', 'delivered', 1, '2026-12-07 14:15:00');
 
 INSERT INTO `notifications` (`user_id`, `order_id`, `order_item_id`, `event_type`, `title`, `message`, `is_read`, `created_at`) VALUES
 (4, 1, 2, 'order_accepted', 'Order Accepted by Author', 'Author Meera Deshmukh accepted Order #BN-20261204-1001 for "Letters from the Konkan Coast".', 1, '2026-12-04 15:30:00'),
-(4, 1, 2, 'book_dispatched', 'Book Dispatched via India Post Speed Post', 'Your book "Letters from the Konkan Coast" (Order #BN-20261204-1001) was dispatched on 05 Dec 2026 via India Post Speed Post.', 1, '2026-12-05 11:00:00'),
-(4, 1, 2, 'tracking_added', 'Tracking Number Added: EE412345678IN', 'Consignment number EE412345678IN was added for Order #BN-20261204-1001. Track on the official India Post portal.', 1, '2026-12-05 11:00:05'),
+(4, 1, 2, 'book_dispatched', 'Book Dispatched via Blue Dart', 'Your book "Letters from the Konkan Coast" (Order #BN-20261204-1001) was dispatched on 05 Dec 2026 via Blue Dart.', 1, '2026-12-05 11:00:00'),
+(4, 1, 2, 'tracking_added', 'Blue Dart Tracking Added: 40123456789', 'AWB / Tracking number 40123456789 was added for Order #BN-20261204-1001. Track your parcel using your Blue Dart tracking number.', 1, '2026-12-05 11:00:05'),
 (4, 1, 2, 'order_delivered', 'Order Delivered', 'Your physical book "Letters from the Konkan Coast" (Order #BN-20261204-1001) has been confirmed delivered.', 1, '2026-12-07 14:15:00');

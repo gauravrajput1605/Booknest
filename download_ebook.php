@@ -81,6 +81,8 @@ if (!$authorized) {
     redirect(url('book_details.php?id=' . $bookId));
 }
 
+release_session_lock();
+
 $safeFileName = basename($book['ebook_file']);
 $filePath = UPLOAD_EBOOKS_PATH . '/' . $safeFileName;
 

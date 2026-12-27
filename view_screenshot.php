@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/init.php';
  */
 
 $user = require_login($_SERVER['REQUEST_URI'] ?? '');
+release_session_lock();
 $pdo = get_db();
 $paymentId = (int)($_GET['payment_id'] ?? 0);
 

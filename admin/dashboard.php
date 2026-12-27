@@ -15,16 +15,6 @@ $totalPublished  = (int)$pdo->query("SELECT COUNT(*) FROM books WHERE status = '
 $totalPending    = (int)$pdo->query("SELECT COUNT(*) FROM book_submissions WHERE submission_status = 'pending'")->fetchColumn();
 $totalOrders     = (int)$pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
 $flaggedPayments = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE verification_status = 'flagged'")->fetchColumn();
-$demoOverview    = demo_get_admin_overview($pdo);
-$pendingDemoWd   = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
-$cfEsCached      = cashfree_sandbox_get_cached_easy_split_status($pdo);
-$cfOrderCount    = (int)$pdo->query("SELECT COUNT(*) FROM cashfree_orders WHERE environment = 'sandbox'")->fetchColumn();
-$cfVendors       = $pdo->query("
-    SELECT av.author_id, av.cashfree_vendor_id, av.onboarding_status, av.last_api_response, a.pen_name
-    FROM author_vendors av
-    INNER JOIN authors a ON a.id = av.author_id
-    ORDER BY av.cashfree_vendor_id ASC
-")->fetchAll();
 
 $pendingBooks = $pdo->query("
     SELECT bs.id AS submission_id, bs.submitted_at, b.id AS book_id, b.title, a.pen_name AS author_name, c.name AS category_name
@@ -134,92 +124,6 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             <div class="bn-stat-value"><?= $totalOrders ?></div>
         </div>
     </div>
-</div>
-
-<?php if ($pendingDemoWd > 0): ?>
-    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-        <div>
-            <span class="badge bg-info me-1">DEMO MODE</span>
-            <strong><?= $pendingDemoWd ?></strong> author demo withdrawal <?= $pendingDemoWd === 1 ? 'request' : 'requests' ?> awaiting simulated review.
-        </div>
-        <a href="<?= e(url('admin/demo_payments.php#demoWithdrawals')) ?>" class="btn btn-primary btn-sm">Review Demo Withdrawals</a>
-    </div>
-<?php endif; ?>
-
-<div class="bn-form-box mb-4">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-            <span class="badge bg-info me-1">DEMO MODE</span>
-            <h2 class="h6 fw-bold d-inline mb-0">Demo Payment Simulator Summary</h2>
-        </div>
-        <a href="<?= e(url('admin/demo_payments.php')) ?>" class="btn btn-outline-primary btn-sm">Manage Demo Payments &amp; Withdrawals</a>
-    </div>
-    <div class="row g-3">
-        <div class="col-6 col-md-3">
-            <div class="bn-meta-tile">
-                <div class="small text-muted">Demo Orders</div>
-                <div class="fw-bold fs-5 text-navy"><?= $demoOverview['total_demo_orders'] ?></div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="bn-meta-tile">
-                <div class="small text-muted">Successful Demo</div>
-                <div class="fw-bold fs-5 text-success"><?= $demoOverview['successful_count'] ?></div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="bn-meta-tile">
-                <div class="small text-muted">Failed Demo</div>
-                <div class="fw-bold fs-5 text-danger"><?= $demoOverview['failed_count'] ?></div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="bn-meta-tile">
-                <div class="small text-muted">Total Demo Sales</div>
-                <div class="fw-bold fs-5 text-navy"><?= e(format_price($demoOverview['total_demo_sales'])) ?></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="bn-form-box mb-4">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-            <span class="badge bg-info me-1">CASHFREE SANDBOX</span>
-            <h2 class="h6 fw-bold d-inline mb-0">Easy Split Status: <code><?= e($cfEsCached['status']) ?></code></h2>
-            <span class="small text-muted ms-2">&bull; Sandbox Orders: <strong><?= $cfOrderCount ?></strong></span>
-        </div>
-        <a href="<?= e(url('admin/cashfree.php')) ?>" class="btn btn-primary btn-sm">Open Cashfree Sandbox &amp; Easy Split</a>
-    </div>
-    <?php if ($cfVendors): ?>
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>Vendor ID</th>
-                        <th>Author</th>
-                        <th>Onboarding Status</th>
-                        <th>API Note</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($cfVendors as $cv): ?>
-                        <?php $cvErr = $cv['onboarding_status'] === 'API_ERROR' ? trim(explode('|', (string)$cv['last_api_response'], 2)[0]) : 'Verified in Cashfree Sandbox'; ?>
-                        <tr>
-                            <td><code><?= e($cv['cashfree_vendor_id']) ?></code></td>
-                            <td class="small fw-semibold"><?= e($cv['pen_name']) ?></td>
-                            <td>
-                                <span class="badge bg-<?= $cv['onboarding_status'] === 'ACTIVE' ? 'success' : ($cv['onboarding_status'] === 'API_ERROR' ? 'danger' : 'warning') ?>">
-                                    <?= e($cv['onboarding_status']) ?>
-                                </span>
-                            </td>
-                            <td class="small text-muted"><?= e($cvErr ?: $cv['onboarding_status']) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php endif; ?>
 </div>
 
 <div class="row g-4">

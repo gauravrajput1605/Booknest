@@ -16,10 +16,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($action === 'enable_easy_split') {
             $res = cashfree_sandbox_enable_easy_split($pdo, (int)$user['id']);
-            set_flash($res['ok'] && $res['status'] === 'ACTIVE' ? 'success' : 'warning', 'Easy Split Status: ' . $res['status'] . ' — ' . $res['message']);
+            if ($res['ok'] && $res['status'] === 'ACTIVE') {
+                $batch = cashfree_sandbox_retry_all_vendors($pdo);
+                set_flash('success', 'Easy Split ACTIVE. Auto-onboarded ' . $batch['succeeded'] . '/' . $batch['total'] . ' authors.');
+            } else {
+                set_flash('warning', 'Easy Split Status: ' . $res['status'] . ' — ' . $res['message']);
+            }
         } elseif ($action === 'check_easy_split') {
             $res = cashfree_sandbox_fetch_easy_split_status($pdo, (int)$user['id']);
-            set_flash($res['ok'] && $res['status'] === 'ACTIVE' ? 'success' : 'warning', 'Easy Split Status: ' . $res['status'] . ' — ' . $res['message']);
+            if ($res['ok'] && $res['status'] === 'ACTIVE') {
+                $batch = cashfree_sandbox_retry_all_vendors($pdo);
+                set_flash('success', 'Easy Split ACTIVE. Auto-onboarded ' . $batch['succeeded'] . '/' . $batch['total'] . ' authors.');
+            } else {
+                set_flash('warning', 'Easy Split Status: ' . $res['status'] . ' — ' . $res['message']);
+            }
         } elseif ($action === 'onboard_vendor') {
             $authorId = (int)($_POST['author_id'] ?? 0);
             $res = cashfree_sandbox_onboard_vendor($pdo, $authorId);
@@ -74,7 +84,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (file_put_contents($envPath, $envContent, LOCK_EX) === false) {
                 throw new RuntimeException('Failed to write .env file. Check file permissions.');
             }
-            set_flash('success', 'Cashfree Sandbox credentials saved to .env. Click "Enable Easy Split (Sandbox API)" to activate Easy Split.');
+            // Auto-check Easy Split & auto-onboard pending authors right after saving keys
+            $batch = cashfree_sandbox_retry_all_vendors($pdo);
+            if ($batch['ok']) {
+                set_flash('success', 'Sandbox credentials saved to .env and all ' . $batch['succeeded'] . '/' . $batch['total'] . ' authors auto-onboarded!');
+            } else {
+                set_flash('warning', 'Sandbox credentials saved to .env. Auto-onboard completed ' . $batch['succeeded'] . '/' . $batch['total'] . ' authors (check IP whitelist notice below if blocked).');
+            }
         } elseif ($action === 'verify_cf_order') {
             $merchantOrderId = trim((string)($_POST['merchant_order_id'] ?? ''));
             $res = cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, (int)$user['id']);
@@ -88,6 +104,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $isConfigured = cashfree_sandbox_is_configured();
+// Auto-onboard any PENDING authors once when keys are configured
+if ($isConfigured && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $pendingVendorCount = (int)$pdo->query("SELECT COUNT(*) FROM author_vendors WHERE onboarding_status = 'PENDING'")->fetchColumn();
+    if ($pendingVendorCount > 0) {
+        cashfree_sandbox_retry_all_vendors($pdo);
+    }
+}
 $esConfig = cashfree_sandbox_get_cached_easy_split_status($pdo);
 $serverOutboundIp = cashfree_sandbox_detect_outbound_ip();
 
@@ -263,14 +286,15 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             <div class="small text-muted">
                 Checks existing registration (<code>GET /pg/easy-split/vendors/{id}</code>) before creating (<code>POST /pg/easy-split/vendors</code>).
                 <?php if ($serverOutboundIp !== null): ?>
-                    &bull; Server Public Outbound IP: <code><?= e($serverOutboundIp) ?></code>
+                    &bull; Server Public Outbound IP: <code id="bnOutboundIpText"><?= e($serverOutboundIp) ?></code>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('bnOutboundIpText').textContent); this.textContent='Copied';">Copy IP</button>
                 <?php endif; ?>
             </div>
         </div>
         <form method="POST" action="<?= e(url('admin/cashfree.php')) ?>">
             <?= csrf_field() ?>
             <button type="submit" name="action" value="retry_all_vendors" class="btn btn-primary btn-sm">
-                <i class="bi bi-arrow-repeat me-1"></i>Verify &amp; Retry All Authors (BN_AUTHOR_001–003)
+                <i class="bi bi-arrow-repeat me-1"></i>Verify &amp; Auto-Onboard All Authors
             </button>
         </form>
     </div>
@@ -284,9 +308,11 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
         }
     ?>
     <?php if ($hasWhitelistErr): ?>
-        <div class="alert alert-danger small m-3 mb-0">
-            <strong>Cashfree IP Whitelisting Required:</strong> Cashfree rejected vendor requests from your outbound IP<?= $serverOutboundIp ? ' (current: <code>' . e($serverOutboundIp) . '</code>)' : '' ?>.
-            Open <strong>Cashfree Merchant Dashboard &rarr; Test / Sandbox &rarr; Developers &rarr; IP Whitelist</strong> and either whitelist your static public IP (never <code>localhost</code> / <code>127.0.0.1</code>) or disable Sandbox IP whitelisting on rotating ISP IPs, then click <strong>Verify &amp; Retry All Authors</strong>.
+        <div class="alert alert-warning small m-3 mb-0">
+            <strong>Cashfree IP Whitelist Notice (Easy Split Vendor API):</strong>
+            Cashfree requires individual static public IPv4 addresses (no CIDR ranges, and cannot be disabled on Vendor/Easy Split endpoints) under <strong>Cashfree Dashboard &rarr; Payment Gateway &rarr; Developers &rarr; IP Whitelisting</strong>.
+            Your connection may be using a rotating ISP/mobile IP<?= $serverOutboundIp ? ' (current: <code>' . e($serverOutboundIp) . '</code>)' : '' ?> that changes between requests.
+            <br><strong>Important:</strong> Standard <strong>Customer Cashfree Checkout (<code>/pg/orders</code> &amp; UPI QR)</strong> still works right now without IP whitelisting! For Vendor Auto-Onboarding &amp; Easy Split API calls, connect via a static-IP network (or whitelist your current static IP above, wait 10s, and click <strong>Verify &amp; Auto-Onboard All Authors</strong>).
         </div>
     <?php endif; ?>
     <div class="table-responsive">

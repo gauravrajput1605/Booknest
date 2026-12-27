@@ -15,6 +15,15 @@ function sync_expired_subscriptions(PDO $pdo): void
     $synced = true;
 
     try {
+        // Fast read-only check before issuing an InnoDB UPDATE under concurrent load
+        $hasExpired = $pdo->query("
+            SELECT 1 FROM author_subscriptions
+            WHERE status = 'active' AND expiry_date IS NOT NULL AND expiry_date <= NOW()
+            LIMIT 1
+        ")->fetchColumn();
+        if (!$hasExpired) {
+            return;
+        }
         $pdo->exec("
             UPDATE author_subscriptions
             SET status = 'expired'

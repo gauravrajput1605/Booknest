@@ -20,8 +20,43 @@ if (is_file($envFilePath) && is_readable($envFilePath)) {
             if ($k !== '' && getenv($k) === false) {
                 putenv($k . '=' . $v);
                 $_ENV[$k] = $v;
+                $_SERVER[$k] = $v;
             }
         }
+    }
+}
+
+/**
+ * Resolve an environment variable across getenv(), $_ENV, and $_SERVER.
+ */
+function booknest_env(string $key, ?string $default = null): ?string
+{
+    $val = getenv($key);
+    if ($val !== false && $val !== '') {
+        return (string)$val;
+    }
+    if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+        return (string)$_ENV[$key];
+    }
+    if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
+        return (string)$_SERVER[$key];
+    }
+    return $default;
+}
+
+// Parse connection URL (MYSQL_URL / DATABASE_URL / DB_URL) if provided by PaaS
+$parsedDbUrl = [];
+$dbUrlRaw = booknest_env('MYSQL_URL') ?: (booknest_env('DATABASE_URL') ?: booknest_env('DB_URL'));
+if ($dbUrlRaw && strpos($dbUrlRaw, 'mysql://') === 0) {
+    $parts = parse_url($dbUrlRaw);
+    if (is_array($parts)) {
+        $parsedDbUrl = [
+            'host' => $parts['host'] ?? null,
+            'port' => isset($parts['port']) ? (string)$parts['port'] : null,
+            'name' => isset($parts['path']) ? ltrim($parts['path'], '/') : null,
+            'user' => isset($parts['user']) ? urldecode($parts['user']) : null,
+            'pass' => isset($parts['pass']) ? urldecode($parts['pass']) : null,
+        ];
     }
 }
 
@@ -33,12 +68,32 @@ if (file_exists(__DIR__ . '/config.local.php')) {
 define('APP_NAME', 'BookNest');
 define('APP_TAGLINE', 'Book Publication & Selling Platform');
 
-// MySQL Database Credentials (supports ENV vars, config.local.php, or XAMPP defaults)
-if (!defined('DB_HOST')) define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
-if (!defined('DB_PORT')) define('DB_PORT', getenv('DB_PORT') ?: '3306');
-if (!defined('DB_NAME')) define('DB_NAME', getenv('DB_NAME') ?: 'booknest_db');
-if (!defined('DB_USER')) define('DB_USER', getenv('DB_USER') ?: 'root');
-if (!defined('DB_PASS')) define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
+// MySQL Database Credentials (supports ENV vars, URLs, config.local.php, or XAMPP defaults)
+if (!defined('DB_HOST')) {
+    define('DB_HOST', booknest_env('DB_HOST') ?: (booknest_env('MYSQLHOST') ?: ($parsedDbUrl['host'] ?? '127.0.0.1')));
+}
+if (!defined('DB_PORT')) {
+    define('DB_PORT', booknest_env('DB_PORT') ?: (booknest_env('MYSQLPORT') ?: ($parsedDbUrl['port'] ?? '3306')));
+}
+if (!defined('DB_NAME')) {
+    define('DB_NAME', booknest_env('DB_NAME') ?: (booknest_env('MYSQLDATABASE') ?: ($parsedDbUrl['name'] ?? 'booknest_db')));
+}
+if (!defined('DB_USER')) {
+    define('DB_USER', booknest_env('DB_USER') ?: (booknest_env('MYSQLUSER') ?: ($parsedDbUrl['user'] ?? 'root')));
+}
+if (!defined('DB_PASS')) {
+    $envPass = getenv('DB_PASS');
+    if ($envPass === false && isset($_ENV['DB_PASS'])) {
+        $envPass = (string)$_ENV['DB_PASS'];
+    }
+    if ($envPass === false) {
+        $envPass = booknest_env('MYSQLPASSWORD');
+    }
+    if ($envPass === null || $envPass === false) {
+        $envPass = $parsedDbUrl['pass'] ?? '';
+    }
+    define('DB_PASS', (string)$envPass);
+}
 if (!defined('DB_CHARSET')) define('DB_CHARSET', 'utf8mb4');
 
 // Filesystem Paths
@@ -50,8 +105,8 @@ define('UPLOAD_SUBSCRIPTION_PROOFS_PATH', ROOT_PATH . '/uploads/subscription_pro
 define('UPLOAD_AUTHOR_QRS_PATH', ROOT_PATH . '/uploads/author_qrs');
 define('UPLOAD_SHIPPING_RECEIPTS_PATH', ROOT_PATH . '/uploads/shipping_receipts');
 
-// Official India Post Tracking Portal URL (No invented API / no scraping)
-define('INDIA_POST_TRACKING_URL', 'https://www.indiapost.gov.in/VAS/Pages/trackconsignment.aspx');
+// Official Blue Dart Courier Tracking URL (No invented API / no scraping)
+define('BLUE_DART_TRACKING_URL', 'https://www.bluedart.com/tracking');
 
 // BookNest Subscription Payment Account (separate from author book-sale accounts)
 if (!defined('BOOKNEST_SUBSCRIPTION_UPI_ID')) {

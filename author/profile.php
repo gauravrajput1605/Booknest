@@ -124,11 +124,11 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     <div class="col-lg-4">
         <div class="bn-form-box">
             <h2 class="h6 fw-semibold mb-2">Account &amp; Bank Summary</h2>
-            <p class="small text-muted mb-3">Book earnings in Demo Mode are allocated directly to your Author account ledger.</p>
+            <p class="small text-muted mb-3">Book sales earnings are settled with 0% BookNest commission via Cashfree Easy Split &amp; Cash on Delivery.</p>
             <div class="small mb-2"><strong>Pen Name:</strong> <?= e($author['pen_name']) ?></div>
             <div class="small mb-3"><strong>Bank Details:</strong> <span class="text-muted"><?= e($author['bank_details'] ?: 'Not set') ?></span></div>
-            <a href="<?= e(url('author/dashboard.php#demoEarningsSection')) ?>" class="btn btn-outline-primary btn-sm w-100">
-                <i class="bi bi-wallet2 me-1"></i>View Demo Earnings &amp; Withdrawals
+            <a href="<?= e(url('author/dashboard.php#cashfreeSandboxSection')) ?>" class="btn btn-outline-primary btn-sm w-100">
+                <i class="bi bi-wallet2 me-1"></i>View Settlements &amp; Earnings
             </a>
         </div>
     </div>

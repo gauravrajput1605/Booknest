@@ -2,12 +2,13 @@
 require_once __DIR__ . '/includes/init.php';
 
 /**
- * Secure India Post Booking Receipt Viewer
+ * Secure Shipping Booking Receipt Viewer
  * - Receipts are stored outside public HTTP access in uploads/shipping_receipts/.
  * - Only Admin, the owning Customer, or the shipping Author can view.
  */
 
 $user = require_login($_SERVER['REQUEST_URI'] ?? '');
+release_session_lock();
 $pdo = get_db();
 $shipmentId = (int)($_GET['shipment_id'] ?? 0);
 
@@ -47,7 +48,7 @@ if ($user['role'] === 'admin') {
 
 if (!$authorized) {
     http_response_code(403);
-    exit('Access denied. You are not authorized to view this India Post booking receipt.');
+    exit('Access denied. You are not authorized to view this shipping booking receipt.');
 }
 
 $filePath = UPLOAD_SHIPPING_RECEIPTS_PATH . '/' . basename($shipment['receipt_image']);
