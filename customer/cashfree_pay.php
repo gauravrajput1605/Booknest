@@ -87,7 +87,7 @@ if (!empty($cfOrder['qr_code_base64'])) {
     $qrSrc = (strpos($rawQr, 'data:image') === 0) ? $rawQr : ('data:image/png;base64,' . $rawQr);
 }
 
-$pageTitle = 'Cashfree Sandbox QR Checkout - ' . APP_NAME;
+$pageTitle = 'Complete Payment - ' . APP_NAME;
 $activeMenu = 'orders';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
@@ -99,8 +99,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             <span class="badge bg-success"><?= !empty($cfOrder['easy_split_applied']) ? 'EASY SPLIT' : 'DIRECT TO AUTHOR' ?></span>
             <span class="small text-muted">Order #<?= e($cfOrder['merchant_order_id']) ?></span>
         </div>
-        <h1 class="h4 fw-bold mb-0">Unified Multi-Author QR Checkout</h1>
-        <p class="small text-muted mb-0">One Cart &rarr; One Cashfree Order &rarr; One UPI QR &rarr; Multiple Author Allocations (Free Sandbox Testing Only)</p>
+        <h1 class="h4 fw-bold mb-0">Complete Payment</h1>
     </div>
     <a href="<?= e(url('customer/orders.php')) ?>" class="btn btn-outline-secondary btn-sm">My Orders</a>
 </div>
