@@ -12,6 +12,20 @@ if (!$author) {
 }
 $authorId = (int)$author['id'];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'request_demo_withdrawal') {
+    verify_csrf();
+    try {
+        $wdNote = trim((string)($_POST['payout_note'] ?? ''));
+        $wdRes = demo_request_author_withdrawal($pdo, $authorId, $wdNote);
+        set_flash('success', 'Demo Withdrawal Request ' . $wdRes['request_ref'] . ' submitted for ' . format_price($wdRes['amount']) . ' (Simulated — no real money transferred).');
+    } catch (Throwable $e) {
+        set_flash('danger', $e->getMessage());
+    }
+    redirect(url('author/dashboard.php#demoEarningsSection'));
+}
+
+$demoSummary = demo_get_author_summary($pdo, $authorId);
+
 sync_expired_subscriptions($pdo);
 $activeSub = get_active_subscription($pdo, $authorId);
 $latestSub = get_latest_subscription($pdo, $authorId);
@@ -189,7 +203,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     </div>
 </div>
 
-<div class="bn-table-wrap">
+<div class="bn-table-wrap mb-4">
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
         <h2 class="h6 fw-semibold mb-0">Your Recent Book Submissions</h2>
         <a href="<?= e(url('author/books.php')) ?>" class="small text-decoration-none">Manage All Books</a>
@@ -240,6 +254,144 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             </tbody>
         </table>
     </div>
+</div>
+
+<!-- Demo Payment & Earnings Section -->
+<div id="demoEarningsSection" class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-info">DEMO MODE</span>
+                <h2 class="h6 fw-bold mb-0">Demo Payments &amp; Earnings Ledger</h2>
+            </div>
+            <p class="small text-muted mb-0">Simulated earnings allocated to your account from Demo Checkout orders (0% BookNest commission; no real bank transfer).</p>
+        </div>
+        <form method="POST" action="<?= e(url('author/dashboard.php')) ?>" class="d-flex flex-wrap align-items-center gap-2">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="request_demo_withdrawal">
+            <input type="text" name="payout_note" class="form-control form-control-sm" placeholder="Optional note (e.g., Demo settlement)" style="max-width: 220px;">
+            <button type="submit" class="btn btn-primary btn-sm" <?= $demoSummary['available_to_request'] <= 0 ? 'disabled' : '' ?>>
+                <i class="bi bi-wallet2 me-1"></i>Request Demo Withdrawal (<?= e(format_price($demoSummary['available_to_request'])) ?>)
+            </button>
+        </form>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Total Demo Sales</div>
+                <div class="bn-stat-value"><?= $demoSummary['total_demo_items'] ?> <span class="fs-6 fw-normal text-muted">items</span></div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Total Allocated Earnings</div>
+                <div class="bn-stat-value"><?= e(format_price($demoSummary['total_allocated'])) ?></div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Pending Demo Settlement</div>
+                <div class="bn-stat-value"><?= e(format_price($demoSummary['pending_settlement'])) ?></div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Settled (Demo Approved)</div>
+                <div class="bn-stat-value"><?= e(format_price($demoSummary['settled_amount'])) ?></div>
+            </div>
+        </div>
+    </div>
+
+    <h3 class="h6 fw-semibold mb-2">Demo Transaction History</h3>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Book Name</th>
+                    <th>Customer Order Details</th>
+                    <th>Allocated (100%)</th>
+                    <th>Settlement</th>
+                    <th>Payment Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if ($demoSummary['transactions']): ?>
+                    <?php foreach ($demoSummary['transactions'] as $dt): ?>
+                        <tr>
+                            <td class="small">
+                                <span class="badge bg-info me-1">DEMO</span>
+                                <div class="fw-semibold mt-1">#<?= e($dt['order_number']) ?></div>
+                                <div class="text-muted"><?= e(date('d M Y, h:i A', strtotime($dt['order_date']))) ?></div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold"><?= e($dt['book_title']) ?></div>
+                                <span class="bn-format-pill"><?= e(format_badge_label($dt['format_type'])) ?> &times; <?= (int)$dt['quantity'] ?></span>
+                            </td>
+                            <td class="small">
+                                <div class="fw-semibold"><?= e($dt['customer_name']) ?></div>
+                                <div class="text-muted"><?= e($dt['customer_email']) ?></div>
+                                <?php if (!empty($dt['transaction_id'])): ?>
+                                    <div><code><?= e($dt['transaction_id']) ?></code></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="fw-bold text-success"><?= e(format_price($dt['allocated_amount'])) ?></td>
+                            <td>
+                                <span class="badge bg-<?= e($dt['settlement_status'] === 'settled' ? 'success' : 'warning') ?>">
+                                    <?= e(ucfirst($dt['settlement_status'])) ?>
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge bg-success">PAID (DEMO)</span>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">No demo transactions allocated to your account yet.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+
+    <?php if ($demoSummary['withdrawals']): ?>
+        <h3 class="h6 fw-semibold mb-2">Demo Withdrawal Requests</h3>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Request Ref</th>
+                        <th>Amount</th>
+                        <th>Note</th>
+                        <th>Status</th>
+                        <th>Admin Remarks</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($demoSummary['withdrawals'] as $wd): ?>
+                        <tr>
+                            <td class="small">
+                                <span class="badge bg-info me-1">DEMO</span>
+                                <code><?= e($wd['request_ref']) ?></code>
+                            </td>
+                            <td class="fw-semibold"><?= e(format_price($wd['amount'])) ?></td>
+                            <td class="small text-muted"><?= e($wd['payout_note'] ?: '-') ?></td>
+                            <td>
+                                <span class="badge bg-<?= e($wd['status'] === 'approved' ? 'success' : ($wd['status'] === 'rejected' ? 'danger' : 'warning')) ?>">
+                                    <?= e(ucfirst($wd['status'])) ?>
+                                </span>
+                            </td>
+                            <td class="small text-muted"><?= e($wd['admin_remarks'] ?: '-') ?></td>
+                            <td class="small text-muted"><?= e(date('d M Y, h:i A', strtotime($wd['created_at']))) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php require_once __DIR__ . '/../includes/dashboard_footer.php'; ?>

@@ -103,6 +103,7 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
                                 <li><a class="dropdown-item small" href="<?= e(url('author/submit_book.php')) ?>"><i class="bi bi-plus-square me-2"></i>Submit a Book</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('author/sales.php')) ?>"><i class="bi bi-graph-up me-2"></i>Sales History</a></li>
                             <?php elseif ($currentUser['role'] === 'admin'): ?>
+                                <li><a class="dropdown-item small" href="<?= e(url('admin/demo_payments.php')) ?>"><i class="bi bi-qr-code me-2"></i>Demo Payments</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/reports.php')) ?>"><i class="bi bi-award me-2"></i>Subscriptions &amp; Reports</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/shipping.php')) ?>"><i class="bi bi-truck me-2"></i>India Post Shipments</a></li>
                                 <li><a class="dropdown-item small" href="<?= e(url('admin/submissions.php')) ?>"><i class="bi bi-check2-square me-2"></i>Book Approvals</a></li>

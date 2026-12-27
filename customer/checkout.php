@@ -66,7 +66,7 @@ $shipping = [
     'shipping_state'   => $user['state'] ?? '',
     'shipping_pincode' => $user['pincode'] ?? '',
 ];
-$selectedMethod = 'upi';
+$selectedMethod = BOOKNEST_PAYMENT_MODE === 'demo' ? 'demo_upi' : 'upi';
 $enteredUtr = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -76,9 +76,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $shipping[$k] = trim((string)($_POST[$k] ?? ''));
     }
 
-    $selectedMethod = trim((string)($_POST['payment_method'] ?? 'upi'));
+    $selectedMethod = trim((string)($_POST['payment_method'] ?? 'demo_upi'));
+    $isDemoMode = ($selectedMethod === 'demo_upi');
     $isCod = ($selectedMethod === 'cod');
-    $enteredUtr = $isCod ? '' : normalize_utr((string)($_POST['utr_number'] ?? ''));
+    $enteredUtr = ($isCod || $isDemoMode) ? '' : normalize_utr((string)($_POST['utr_number'] ?? ''));
 
     if ($hasPhysical) {
         if ($shipping['shipping_name'] === '' || $shipping['shipping_phone'] === '' || $shipping['shipping_address'] === '' || $shipping['shipping_city'] === '' || $shipping['shipping_state'] === '' || $shipping['shipping_pincode'] === '') {
@@ -86,7 +87,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($isCod) {
+    if ($isDemoMode) {
+        if (BOOKNEST_PAYMENT_MODE !== 'demo') {
+            $errors[] = 'Demo Payment Mode is currently disabled.';
+        }
+        if (!$errors) {
+            try {
+                $demoRes = demo_create_order_and_session($pdo, $user, $shipping, 'demo_upi');
+                redirect(url('customer/demo_payment.php?session=' . urlencode($demoRes['session_token'])));
+            } catch (Throwable $e) {
+                $errors[] = $e->getMessage();
+            }
+        }
+    } elseif ($isCod) {
         if (!$hasPhysical || $hasEbook) {
             $errors[] = 'Cash on Delivery is available only for Physical Book-only orders. Please pay online with UTR & screenshot for eBooks.';
         }
@@ -533,7 +546,10 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 <div class="mb-3">
                     <label for="paymentMethodSelect" class="form-label small fw-semibold">Payment Method *</label>
                     <select id="paymentMethodSelect" name="payment_method" class="form-select" required>
-                        <option value="upi" <?= $selectedMethod === 'upi' ? 'selected' : '' ?>>UPI (12-digit numeric UTR / RRN)</option>
+                        <?php if (BOOKNEST_PAYMENT_MODE === 'demo'): ?>
+                            <option value="demo_upi" <?= $selectedMethod === 'demo_upi' ? 'selected' : '' ?>>Demo UPI Payment (DEMO MODE &mdash; Instant Multi-Author Split)</option>
+                        <?php endif; ?>
+                        <option value="upi" <?= $selectedMethod === 'upi' ? 'selected' : '' ?>>Manual Author UPI (12-digit numeric UTR / RRN + Screenshot)</option>
                         <option value="imps" <?= $selectedMethod === 'imps' ? 'selected' : '' ?>>IMPS (12-digit RRN or 10-20 char Ref)</option>
                         <option value="neft_rtgs" <?= $selectedMethod === 'neft_rtgs' ? 'selected' : '' ?>>NEFT / RTGS (Bank Code + Ref, e.g. HDFCR5202612081234)</option>
                         <option value="netbanking" <?= $selectedMethod === 'netbanking' ? 'selected' : '' ?>>NetBanking (8-30 char Reference ID)</option>
@@ -555,6 +571,14 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <?php endif; ?>
                         </ul>
                     </div>
+                </div>
+
+                <div id="demoPaymentNoticeBox" class="alert alert-info small <?= $selectedMethod === 'demo_upi' ? '' : 'd-none' ?> mb-0">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-info">DEMO PAYMENT MODE</span>
+                        <strong>Simulated Checkout (No Real Money Transferred)</strong>
+                    </div>
+                    Click below to create one unified order (<strong><?= e(format_price($totalAmount)) ?></strong>) across <?= count($authorPayees) ?> <?= count($authorPayees) === 1 ? 'author' : 'authors' ?> and open the Demo UPI Simulator screen. eBooks unlock immediately after simulated success.
                 </div>
 
                 <div id="codNoticeBox" class="alert alert-info small d-none mb-0">
@@ -625,8 +649,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <span><?= e(format_price($totalAmount)) ?></span>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100 py-2">
-                    <i class="bi bi-upload me-2"></i>Submit Payment Proof &amp; Place Order
+                <button type="submit" id="checkoutSubmitBtn" class="btn btn-primary w-100 py-2">
+                    <i class="bi bi-shield-check me-2"></i>Proceed to Checkout
                 </button>
             </div>
         </div>

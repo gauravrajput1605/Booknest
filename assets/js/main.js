@@ -129,13 +129,15 @@ document.addEventListener('DOMContentLoaded', function () {
     togglePublishSections();
   }
 
-  // 3. Checkout payment method reference format hint & COD toggle
+  // 3. Checkout payment method reference format hint, Demo Mode & COD toggle
   const paymentMethodSelect = document.getElementById('paymentMethodSelect');
   const utrNumberInput = document.getElementById('utrNumberInput');
   const paymentScreenshotInput = document.getElementById('paymentScreenshotInput');
   const utrFormatHint = document.getElementById('utrFormatHint');
   const onlineFields = document.getElementById('onlinePaymentProofFields');
   const codNoticeBox = document.getElementById('codNoticeBox');
+  const demoNoticeBox = document.getElementById('demoPaymentNoticeBox');
+  const checkoutSubmitBtn = document.getElementById('checkoutSubmitBtn');
 
   if (paymentMethodSelect && utrNumberInput && utrFormatHint) {
     const methodMeta = {
@@ -160,14 +162,27 @@ document.addEventListener('DOMContentLoaded', function () {
     function updatePaymentMethodUI() {
       const val = paymentMethodSelect.value;
       const isCod = (val === 'cod');
+      const isDemo = (val === 'demo_upi');
+      const needsProof = !isCod && !isDemo;
 
-      if (onlineFields) onlineFields.classList.toggle('d-none', isCod);
+      if (onlineFields) onlineFields.classList.toggle('d-none', !needsProof);
       if (codNoticeBox) codNoticeBox.classList.toggle('d-none', !isCod);
+      if (demoNoticeBox) demoNoticeBox.classList.toggle('d-none', !isDemo);
 
-      utrNumberInput.required = !isCod;
-      if (paymentScreenshotInput) paymentScreenshotInput.required = !isCod;
+      utrNumberInput.required = needsProof;
+      if (paymentScreenshotInput) paymentScreenshotInput.required = needsProof;
 
-      if (!isCod) {
+      if (checkoutSubmitBtn) {
+        if (isDemo) {
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code me-2"></i>Proceed to Demo Payment Simulator';
+        } else if (isCod) {
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-cash-coin me-2"></i>Place Cash on Delivery Order';
+        } else {
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-upload me-2"></i>Submit Payment Proof &amp; Place Order';
+        }
+      }
+
+      if (needsProof) {
         const cfg = methodMeta[val] || methodMeta.upi;
         utrNumberInput.placeholder = cfg.placeholder;
         utrFormatHint.textContent = cfg.hint;

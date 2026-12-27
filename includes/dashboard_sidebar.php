@@ -70,8 +70,10 @@ if ($role === 'customer') {
     $pendingCount = (int)$pdo->query("SELECT COUNT(*) FROM book_submissions WHERE submission_status = 'pending'")->fetchColumn();
     $flaggedPayCount = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE verification_status = 'flagged'")->fetchColumn();
     $pendingSubCount = (int)$pdo->query("SELECT COUNT(*) FROM author_subscriptions WHERE status = 'pending'")->fetchColumn();
+    $pendingDemoWdCount = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
     $menus = [
-        ['key' => 'dashboard',   'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('admin/dashboard.php')],
+        ['key' => 'dashboard',     'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'href' => url('admin/dashboard.php')],
+        ['key' => 'demo_payments', 'label' => 'Demo Payments', 'badge' => $pendingDemoWdCount, 'icon' => 'bi-qr-code', 'href' => url('admin/demo_payments.php')],
         ['key' => 'reports',     'label' => 'Subscriptions & Reports', 'badge' => $pendingSubCount, 'icon' => 'bi-award', 'href' => url('admin/reports.php')],
         ['key' => 'submissions', 'label' => 'Book Approvals', 'badge' => $pendingCount, 'icon' => 'bi-check2-square', 'href' => url('admin/submissions.php')],
         ['key' => 'books',       'label' => 'Manage Books & Stock', 'icon' => 'bi-book', 'href' => url('admin/books.php')],

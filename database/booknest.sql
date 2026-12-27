@@ -12,6 +12,9 @@ USE `booknest_db`;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `demo_withdrawal_requests`;
+DROP TABLE IF EXISTS `author_payment_allocations`;
+DROP TABLE IF EXISTS `demo_payment_sessions`;
 DROP TABLE IF EXISTS `notifications`;
 DROP TABLE IF EXISTS `order_shipments`;
 DROP TABLE IF EXISTS `subscription_payment_proofs`;
@@ -192,6 +195,7 @@ CREATE TABLE `orders` (
   `total_amount` DECIMAL(10,2) NOT NULL,
   `payment_status` ENUM('pending', 'proof_submitted', 'paid', 'failed', 'rejected', 'refunded') NOT NULL DEFAULT 'pending',
   `order_status` ENUM('placed', 'processing', 'shipped', 'delivered', 'completed', 'cancelled') NOT NULL DEFAULT 'placed',
+  `is_demo` TINYINT(1) NOT NULL DEFAULT 0,
   `shipping_name` VARCHAR(120) DEFAULT NULL,
   `shipping_phone` VARCHAR(25) DEFAULT NULL,
   `shipping_address` VARCHAR(255) DEFAULT NULL,
@@ -245,6 +249,8 @@ CREATE TABLE `payments` (
   `amount` DECIMAL(10,2) NOT NULL,
   `currency` VARCHAR(10) NOT NULL DEFAULT 'INR',
   `payment_method` VARCHAR(50) NOT NULL DEFAULT 'upi',
+  `is_demo` TINYINT(1) NOT NULL DEFAULT 0,
+  `payment_mode` VARCHAR(30) NOT NULL DEFAULT 'manual',
   `ocr_raw_text` TEXT DEFAULT NULL,
   `ocr_utr_matched` TINYINT(1) NOT NULL DEFAULT 0,
   `ocr_amount_matched` TINYINT(1) NOT NULL DEFAULT 0,
@@ -260,6 +266,7 @@ CREATE TABLE `payments` (
   `paid_at` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_payments_transaction_id` (`transaction_id`),
   UNIQUE KEY `uq_payments_utr` (`utr_number`),
   UNIQUE KEY `uq_payments_screenshot_sha256` (`screenshot_sha256`),
   KEY `idx_payments_order` (`order_id`),
@@ -464,6 +471,78 @@ CREATE TABLE `contact_messages` (
   `is_read` TINYINT(1) NOT NULL DEFAULT 0,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 22. Demo Payment Sessions Table (One Cart -> One Order -> One Simulated Session)
+CREATE TABLE `demo_payment_sessions` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `session_token` VARCHAR(64) NOT NULL,
+  `order_id` INT UNSIGNED NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(10,2) NOT NULL,
+  `currency` VARCHAR(10) NOT NULL DEFAULT 'INR',
+  `payment_method` VARCHAR(40) NOT NULL DEFAULT 'demo_upi',
+  `gateway_mode` VARCHAR(30) NOT NULL DEFAULT 'demo',
+  `status` ENUM('pending', 'paid', 'failed', 'cancelled') NOT NULL DEFAULT 'pending',
+  `transaction_id` VARCHAR(100) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `completed_at` DATETIME DEFAULT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_demo_session_token` (`session_token`),
+  UNIQUE KEY `uq_demo_session_order` (`order_id`),
+  UNIQUE KEY `uq_demo_session_txn` (`transaction_id`),
+  KEY `idx_demo_session_user` (`user_id`),
+  CONSTRAINT `fk_demo_session_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_demo_session_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 23. Multi-Author Payment Allocations Ledger (0% Commission Default)
+CREATE TABLE `author_payment_allocations` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_item_id` INT UNSIGNED NOT NULL,
+  `payment_id` INT UNSIGNED DEFAULT NULL,
+  `author_id` INT UNSIGNED NOT NULL,
+  `book_id` INT UNSIGNED NOT NULL,
+  `gross_amount` DECIMAL(10,2) NOT NULL,
+  `platform_commission` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `allocated_amount` DECIMAL(10,2) NOT NULL,
+  `is_demo` TINYINT(1) NOT NULL DEFAULT 1,
+  `settlement_status` ENUM('pending', 'settled', 'cancelled') NOT NULL DEFAULT 'pending',
+  `withdrawal_id` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_alloc_order_item` (`order_item_id`),
+  KEY `idx_alloc_order` (`order_id`),
+  KEY `idx_alloc_author` (`author_id`),
+  KEY `idx_alloc_settlement` (`settlement_status`),
+  CONSTRAINT `fk_alloc_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_alloc_item` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_alloc_payment` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_alloc_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_alloc_book` FOREIGN KEY (`book_id`) REFERENCES `books` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 24. Demo Author Withdrawal Requests (Simulated Admin Settlement)
+CREATE TABLE `demo_withdrawal_requests` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `request_ref` VARCHAR(50) NOT NULL,
+  `author_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(10,2) NOT NULL,
+  `payout_note` VARCHAR(255) DEFAULT NULL,
+  `status` ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  `is_demo` TINYINT(1) NOT NULL DEFAULT 1,
+  `reviewed_by` INT UNSIGNED DEFAULT NULL,
+  `reviewed_at` DATETIME DEFAULT NULL,
+  `admin_remarks` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_demo_wd_ref` (`request_ref`),
+  KEY `idx_demo_wd_author` (`author_id`),
+  KEY `idx_demo_wd_status` (`status`),
+  CONSTRAINT `fk_demo_wd_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_demo_wd_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

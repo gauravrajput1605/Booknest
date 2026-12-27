@@ -21,9 +21,9 @@ $summary = $summaryStmt->fetch();
 
 $historyStmt = $pdo->prepare("
     SELECT oi.format_type, oi.quantity, oi.unit_price, oi.subtotal,
-           o.order_number, o.order_status, o.payment_status, o.created_at AS order_date,
+           o.order_number, o.order_status, o.payment_status, o.is_demo, o.created_at AS order_date,
            b.title AS book_title,
-           p.utr_number, p.payment_method, p.verification_status
+           p.utr_number, p.transaction_id, p.payment_method, p.verification_status
     FROM order_items oi
     INNER JOIN orders o ON o.id = oi.order_id
     INNER JOIN books b ON b.id = oi.book_id
@@ -93,16 +93,25 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 <?php if ($salesHistory): ?>
                     <?php foreach ($salesHistory as $row): ?>
                         <tr>
-                            <td class="small fw-semibold"><?= e($row['order_number']) ?></td>
+                            <td class="small fw-semibold">
+                                <?= e($row['order_number']) ?>
+                                <?php if ((int)($row['is_demo'] ?? 0) === 1): ?>
+                                    <span class="badge bg-info ms-1">DEMO</span>
+                                <?php endif; ?>
+                            </td>
                             <td class="small text-muted"><?= e(date('d M Y', strtotime($row['order_date']))) ?></td>
                             <td class="fw-semibold"><?= e($row['book_title']) ?></td>
                             <td><span class="bn-format-pill"><?= e(format_badge_label($row['format_type'])) ?></span></td>
                             <td><?= (int)$row['quantity'] ?></td>
                             <td class="fw-semibold text-success"><?= e(format_price($row['subtotal'])) ?></td>
                             <td class="small">
-                                <span class="badge bg-<?= e(status_badge_class($row['verification_status'] ?: $row['payment_status'])) ?>">
-                                    <?= e(status_label($row['verification_status'] ?: $row['payment_status'])) ?>
-                                </span>
+                                <?php if ((int)($row['is_demo'] ?? 0) === 1 && $row['payment_status'] === 'paid'): ?>
+                                    <span class="badge bg-success">PAID (DEMO)</span>
+                                <?php else: ?>
+                                    <span class="badge bg-<?= e(status_badge_class($row['verification_status'] ?: $row['payment_status'])) ?>">
+                                        <?= e(status_label($row['verification_status'] ?: $row['payment_status'])) ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <td class="small">
                                 <span class="badge bg-<?= e(status_badge_class($row['order_status'])) ?>">

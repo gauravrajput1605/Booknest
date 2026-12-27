@@ -5,9 +5,9 @@ $user = require_role('customer');
 $pdo = get_db();
 
 $stmt = $pdo->prepare("
-    SELECT o.id AS order_id, o.order_number, o.created_at AS purchased_at,
+    SELECT o.id AS order_id, o.order_number, o.is_demo, o.payment_status, o.created_at AS purchased_at,
            oi.ebook_access,
-           p.verification_status,
+           p.verification_status, p.transaction_id,
            b.id AS book_id, b.title, b.cover_image, b.ebook_file,
            a.pen_name AS author_name,
            COALESCE(d.download_count, 0) AS download_count,
@@ -62,6 +62,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             </td>
                             <td class="small">
                                 <?= e($eb['order_number']) ?>
+                                <?php if ((int)($eb['is_demo'] ?? 0) === 1): ?>
+                                    <span class="badge bg-info ms-1">DEMO</span>
+                                <?php endif; ?>
                                 <div class="text-muted"><?= e(date('d M Y', strtotime($eb['purchased_at']))) ?></div>
                             </td>
                             <td>
@@ -85,8 +88,10 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                     </a>
                                 <?php elseif ($eb['ebook_access'] === 'revoked' || $eb['verification_status'] === 'rejected'): ?>
                                     <span class="small text-danger fw-semibold">Access Revoked</span>
+                                <?php elseif ($eb['payment_status'] === 'failed'): ?>
+                                    <span class="badge bg-danger">Payment Failed (Locked)</span>
                                 <?php else: ?>
-                                    <span class="badge bg-warning text-dark">Pending Verification</span>
+                                    <span class="badge bg-warning text-dark">Pending Payment</span>
                                 <?php endif; ?>
                             </td>
                         </tr>

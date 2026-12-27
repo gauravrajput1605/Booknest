@@ -6,10 +6,12 @@ $pdo = get_db();
 
 $ordersStmt = $pdo->prepare("
     SELECT o.*,
-           p.id AS payment_id, p.payment_gateway, p.utr_number, p.payment_method,
-           p.verification_status, p.screenshot_path, p.is_suspicious, p.verification_remarks
+           p.id AS payment_id, p.payment_gateway, p.transaction_id, p.utr_number, p.payment_method,
+           p.verification_status, p.screenshot_path, p.is_suspicious, p.verification_remarks,
+           dps.session_token AS demo_session_token, dps.status AS demo_session_status
     FROM orders o
     LEFT JOIN payments p ON p.order_id = o.id
+    LEFT JOIN demo_payment_sessions dps ON dps.order_id = o.id
     WHERE o.user_id = ?
     ORDER BY o.created_at DESC
 ");
@@ -63,15 +65,38 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
         <div class="bn-form-box mb-4 p-3 p-md-4">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 border-bottom">
                 <div>
-                    <div class="fw-bold">Order #<?= e($order['order_number']) ?></div>
+                    <div class="fw-bold">
+                        Order #<?= e($order['order_number']) ?>
+                        <?php if ((int)($order['is_demo'] ?? 0) === 1): ?>
+                            <span class="badge bg-info ms-1">DEMO</span>
+                        <?php endif; ?>
+                    </div>
                     <div class="small text-muted">
                         Placed on <?= e(date('d M Y, h:i A', strtotime($order['created_at']))) ?>
-                        <?php if (($order['payment_method'] ?? '') === 'cod'): ?>
+                        <?php if ((int)($order['is_demo'] ?? 0) === 1): ?>
+                            &bull; <span class="fw-semibold text-navy">Demo UPI</span>
+                            <?php if (!empty($order['transaction_id'])): ?>
+                                &bull; Txn: <code><?= e($order['transaction_id']) ?></code>
+                            <?php endif; ?>
+                        <?php elseif (($order['payment_method'] ?? '') === 'cod'): ?>
                             &bull; <span class="fw-semibold text-navy">Cash on Delivery</span>
                         <?php elseif (!empty($order['utr_number'])): ?>
                             &bull; UTR: <code><?= e($order['utr_number']) ?></code> (<?= e(strtoupper($order['payment_method'])) ?>)
                         <?php endif; ?>
                     </div>
+                    <?php if (!empty($order['demo_session_token']) && $order['demo_session_status'] === 'pending'): ?>
+                        <div class="mt-2">
+                            <a href="<?= e(url('customer/demo_payment.php?session=' . urlencode($order['demo_session_token']))) ?>" class="btn btn-primary btn-sm">
+                                <i class="bi bi-qr-code me-1"></i>Complete Demo Payment
+                            </a>
+                        </div>
+                    <?php elseif (!empty($order['demo_session_token'])): ?>
+                        <div class="mt-1">
+                            <a href="<?= e(url('customer/demo_payment.php?session=' . urlencode($order['demo_session_token']))) ?>" class="small text-decoration-none">
+                                <i class="bi bi-receipt me-1"></i>View Demo Payment Receipt
+                            </a>
+                        </div>
+                    <?php endif; ?>
                     <?php if (!empty($order['payment_id']) && !empty($order['screenshot_path'])): ?>
                         <div class="mt-1">
                             <a href="<?= e(url('view_screenshot.php?payment_id=' . (int)$order['payment_id'])) ?>" target="_blank" class="small text-decoration-none">
@@ -92,9 +117,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     }
                     ?>
                     <?php if ($isVerified): ?>
-                        <span class="badge bg-success">Payment Verified</span>
-                    <?php elseif ($order['verification_status'] === 'rejected'): ?>
-                        <span class="badge bg-danger">Payment Rejected</span>
+                        <span class="badge bg-success"><?= (int)($order['is_demo'] ?? 0) === 1 ? 'PAID (DEMO)' : 'Payment Verified' ?></span>
+                    <?php elseif ($order['verification_status'] === 'rejected' || $order['payment_status'] === 'failed'): ?>
+                        <span class="badge bg-danger">Payment Failed</span>
                     <?php elseif (!$hasPhysical): ?>
                         <span class="badge bg-<?= e(status_badge_class($order['verification_status'] ?: $order['payment_status'])) ?>">
                             Verification: <?= e(status_label($order['verification_status'] ?: $order['payment_status'])) ?>
@@ -159,8 +184,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                                             <a href="<?= e(url('download_ebook.php?book_id=' . (int)$item['book_id'] . '&order_id=' . (int)$order['id'])) ?>" class="btn btn-success btn-sm">
                                                 <i class="bi bi-download me-1"></i>Download PDF
                                             </a>
-                                        <?php elseif ($item['ebook_access'] === 'revoked' || $order['verification_status'] === 'rejected'): ?>
-                                            <span class="badge bg-danger">Access Revoked</span>
+                                        <?php elseif ($item['ebook_access'] === 'revoked' || $order['verification_status'] === 'rejected' || $order['payment_status'] === 'failed'): ?>
+                                            <span class="badge bg-danger">Locked (Payment Failed)</span>
                                         <?php else: ?>
                                             <span class="badge bg-warning text-dark">Pending Payment Verification</span>
                                         <?php endif; ?>

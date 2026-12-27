@@ -15,6 +15,8 @@ $totalPublished  = (int)$pdo->query("SELECT COUNT(*) FROM books WHERE status = '
 $totalPending    = (int)$pdo->query("SELECT COUNT(*) FROM book_submissions WHERE submission_status = 'pending'")->fetchColumn();
 $totalOrders     = (int)$pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
 $flaggedPayments = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE verification_status = 'flagged'")->fetchColumn();
+$demoOverview    = demo_get_admin_overview($pdo);
+$pendingDemoWd   = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
 
 $pendingBooks = $pdo->query("
     SELECT bs.id AS submission_id, bs.submitted_at, b.id AS book_id, b.title, a.pen_name AS author_name, c.name AS category_name
@@ -122,6 +124,52 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
         <div class="bn-stat-box">
             <div class="small text-muted">Total Book Orders</div>
             <div class="bn-stat-value"><?= $totalOrders ?></div>
+        </div>
+    </div>
+</div>
+
+<?php if ($pendingDemoWd > 0): ?>
+    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-info me-1">DEMO MODE</span>
+            <strong><?= $pendingDemoWd ?></strong> author demo withdrawal <?= $pendingDemoWd === 1 ? 'request' : 'requests' ?> awaiting simulated review.
+        </div>
+        <a href="<?= e(url('admin/demo_payments.php#demoWithdrawals')) ?>" class="btn btn-primary btn-sm">Review Demo Withdrawals</a>
+    </div>
+<?php endif; ?>
+
+<div class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <span class="badge bg-info me-1">DEMO MODE</span>
+            <h2 class="h6 fw-bold d-inline mb-0">Demo Payment Simulator Summary</h2>
+        </div>
+        <a href="<?= e(url('admin/demo_payments.php')) ?>" class="btn btn-outline-primary btn-sm">Manage Demo Payments &amp; Withdrawals</a>
+    </div>
+    <div class="row g-3">
+        <div class="col-6 col-md-3">
+            <div class="bn-meta-tile">
+                <div class="small text-muted">Demo Orders</div>
+                <div class="fw-bold fs-5 text-navy"><?= $demoOverview['total_demo_orders'] ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="bn-meta-tile">
+                <div class="small text-muted">Successful Demo</div>
+                <div class="fw-bold fs-5 text-success"><?= $demoOverview['successful_count'] ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="bn-meta-tile">
+                <div class="small text-muted">Failed Demo</div>
+                <div class="fw-bold fs-5 text-danger"><?= $demoOverview['failed_count'] ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="bn-meta-tile">
+                <div class="small text-muted">Total Demo Sales</div>
+                <div class="fw-bold fs-5 text-navy"><?= e(format_price($demoOverview['total_demo_sales'])) ?></div>
+            </div>
         </div>
     </div>
 </div>
