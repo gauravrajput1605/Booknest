@@ -1,6 +1,7 @@
 # Environment & local overrides
 .env
 .env.*
+!.env.example
 config/config.local.php
 
 # Runtime / test uploaded proofs & user files (keep seeded sample assets + .htaccess)

@@ -66,7 +66,11 @@ $shipping = [
     'shipping_state'   => $user['state'] ?? '',
     'shipping_pincode' => $user['pincode'] ?? '',
 ];
-$selectedMethod = BOOKNEST_PAYMENT_MODE === 'demo' ? 'demo_upi' : 'upi';
+$cfSandboxConfigured = cashfree_sandbox_is_configured();
+$cfEsCached = cashfree_sandbox_get_cached_easy_split_status($pdo);
+$selectedMethod = ($cfSandboxConfigured && ($cfEsCached['status'] ?? '') === 'ACTIVE')
+    ? 'cashfree_sandbox'
+    : (BOOKNEST_PAYMENT_MODE === 'demo' ? 'demo_upi' : 'upi');
 $enteredUtr = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -76,10 +80,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $shipping[$k] = trim((string)($_POST[$k] ?? ''));
     }
 
-    $selectedMethod = trim((string)($_POST['payment_method'] ?? 'demo_upi'));
+    $selectedMethod = trim((string)($_POST['payment_method'] ?? 'cashfree_sandbox'));
+    $isCashfreeSandbox = ($selectedMethod === 'cashfree_sandbox');
     $isDemoMode = ($selectedMethod === 'demo_upi');
     $isCod = ($selectedMethod === 'cod');
-    $enteredUtr = ($isCod || $isDemoMode) ? '' : normalize_utr((string)($_POST['utr_number'] ?? ''));
+    $enteredUtr = ($isCod || $isDemoMode || $isCashfreeSandbox) ? '' : normalize_utr((string)($_POST['utr_number'] ?? ''));
 
     if ($hasPhysical) {
         if ($shipping['shipping_name'] === '' || $shipping['shipping_phone'] === '' || $shipping['shipping_address'] === '' || $shipping['shipping_city'] === '' || $shipping['shipping_state'] === '' || $shipping['shipping_pincode'] === '') {
@@ -87,7 +92,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($isDemoMode) {
+    if ($isCashfreeSandbox) {
+        if (!$errors) {
+            try {
+                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                $baseAppUrl = $scheme . '://' . $host . BASE_URL;
+                $cfRes = cashfree_sandbox_create_split_order($pdo, $user, $shipping, $baseAppUrl);
+                redirect(url('customer/cashfree_pay.php?order_id=' . urlencode($cfRes['merchant_order_id'])));
+            } catch (Throwable $e) {
+                $errors[] = $e->getMessage();
+            }
+        }
+    } elseif ($isDemoMode) {
         if (BOOKNEST_PAYMENT_MODE !== 'demo') {
             $errors[] = 'Demo Payment Mode is currently disabled.';
         }
@@ -546,6 +563,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 <div class="mb-3">
                     <label for="paymentMethodSelect" class="form-label small fw-semibold">Payment Method *</label>
                     <select id="paymentMethodSelect" name="payment_method" class="form-select" required>
+                        <option value="cashfree_sandbox" <?= $selectedMethod === 'cashfree_sandbox' ? 'selected' : '' ?>>
+                            Cashfree Sandbox UPI QR + Easy Split <?= $cfSandboxConfigured ? '' : '(Configure .env Keys)' ?>
+                        </option>
                         <?php if (BOOKNEST_PAYMENT_MODE === 'demo'): ?>
                             <option value="demo_upi" <?= $selectedMethod === 'demo_upi' ? 'selected' : '' ?>>Demo UPI Payment (DEMO MODE &mdash; Instant Multi-Author Split)</option>
                         <?php endif; ?>
@@ -571,6 +591,20 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <?php endif; ?>
                         </ul>
                     </div>
+                </div>
+
+                <div id="cashfreeSandboxNoticeBox" class="alert alert-info small <?= $selectedMethod === 'cashfree_sandbox' ? '' : 'd-none' ?> mb-0">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-info">CASHFREE SANDBOX + EASY SPLIT</span>
+                        <strong>One Cart &rarr; One Order &rarr; One QR &rarr; <?= count($authorPayees) ?> Author(s)</strong>
+                    </div>
+                    <?php if (!$cfSandboxConfigured): ?>
+                        <div class="text-danger fw-semibold">Sandbox credentials are not configured yet in <code>.env</code> (Admin must add <code>CASHFREE_APP_ID</code> &amp; <code>CASHFREE_SECRET_KEY</code>).</div>
+                    <?php elseif (($cfEsCached['status'] ?? '') !== 'ACTIVE'): ?>
+                        <div class="text-danger fw-semibold">Easy Split Sandbox status is <code><?= e($cfEsCached['status'] ?? 'NOT_CHECKED') ?></code>. Admin must activate Easy Split before split checkout.</div>
+                    <?php else: ?>
+                        Creates one Cashfree Sandbox order with Easy Split <code>order_splits</code> across <?= count($authorPayees) ?> <?= count($authorPayees) === 1 ? 'author' : 'authors' ?> (<?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? 'incl. ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '0% BookNest commission' ?>) and generates one UPI QR checkout session.
+                    <?php endif; ?>
                 </div>
 
                 <div id="demoPaymentNoticeBox" class="alert alert-info small <?= $selectedMethod === 'demo_upi' ? '' : 'd-none' ?> mb-0">

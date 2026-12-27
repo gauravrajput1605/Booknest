@@ -137,6 +137,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const onlineFields = document.getElementById('onlinePaymentProofFields');
   const codNoticeBox = document.getElementById('codNoticeBox');
   const demoNoticeBox = document.getElementById('demoPaymentNoticeBox');
+  const cfSandboxNoticeBox = document.getElementById('cashfreeSandboxNoticeBox');
   const checkoutSubmitBtn = document.getElementById('checkoutSubmitBtn');
 
   if (paymentMethodSelect && utrNumberInput && utrFormatHint) {
@@ -163,17 +164,21 @@ document.addEventListener('DOMContentLoaded', function () {
       const val = paymentMethodSelect.value;
       const isCod = (val === 'cod');
       const isDemo = (val === 'demo_upi');
-      const needsProof = !isCod && !isDemo;
+      const isCashfree = (val === 'cashfree_sandbox');
+      const needsProof = !isCod && !isDemo && !isCashfree;
 
       if (onlineFields) onlineFields.classList.toggle('d-none', !needsProof);
       if (codNoticeBox) codNoticeBox.classList.toggle('d-none', !isCod);
       if (demoNoticeBox) demoNoticeBox.classList.toggle('d-none', !isDemo);
+      if (cfSandboxNoticeBox) cfSandboxNoticeBox.classList.toggle('d-none', !isCashfree);
 
       utrNumberInput.required = needsProof;
       if (paymentScreenshotInput) paymentScreenshotInput.required = needsProof;
 
       if (checkoutSubmitBtn) {
-        if (isDemo) {
+        if (isCashfree) {
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code-scan me-2"></i>Pay with Cashfree Sandbox QR';
+        } else if (isDemo) {
           checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code me-2"></i>Proceed to Demo Payment Simulator';
         } else if (isCod) {
           checkoutSubmitBtn.innerHTML = '<i class="bi bi-cash-coin me-2"></i>Place Cash on Delivery Order';

@@ -17,6 +17,8 @@ $totalOrders     = (int)$pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn(
 $flaggedPayments = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE verification_status = 'flagged'")->fetchColumn();
 $demoOverview    = demo_get_admin_overview($pdo);
 $pendingDemoWd   = (int)$pdo->query("SELECT COUNT(*) FROM demo_withdrawal_requests WHERE status = 'pending' AND is_demo = 1")->fetchColumn();
+$cfEsCached      = cashfree_sandbox_get_cached_easy_split_status($pdo);
+$cfOrderCount    = (int)$pdo->query("SELECT COUNT(*) FROM cashfree_orders WHERE environment = 'sandbox'")->fetchColumn();
 
 $pendingBooks = $pdo->query("
     SELECT bs.id AS submission_id, bs.submitted_at, b.id AS book_id, b.title, a.pen_name AS author_name, c.name AS category_name
@@ -171,6 +173,17 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 <div class="fw-bold fs-5 text-navy"><?= e(format_price($demoOverview['total_demo_sales'])) ?></div>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <span class="badge bg-info me-1">CASHFREE SANDBOX</span>
+            <h2 class="h6 fw-bold d-inline mb-0">Easy Split Status: <code><?= e($cfEsCached['status']) ?></code></h2>
+            <span class="small text-muted ms-2">&bull; Sandbox Orders: <strong><?= $cfOrderCount ?></strong></span>
+        </div>
+        <a href="<?= e(url('admin/cashfree.php')) ?>" class="btn btn-primary btn-sm">Open Cashfree Sandbox &amp; Easy Split</a>
     </div>
 </div>
 

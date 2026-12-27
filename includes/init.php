@@ -8,6 +8,8 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/payment_verification.php';
 require_once __DIR__ . '/payment_service.php';
+require_once __DIR__ . '/cashfree_sandbox_service.php';
+require_once __DIR__ . '/cashfree_production_service.php';
 require_once __DIR__ . '/subscription_helpers.php';
 require_once __DIR__ . '/shipping_helpers.php';
 
@@ -54,9 +56,10 @@ function initialize_demo_passwords(): void
 
         $demoPasswords = [
             'admin@booknest.local' => 'Admin@123',
-            'aarav@booknest.local' => 'Author@123',
-            'meera@booknest.local' => 'Author@123',
-            'priya@booknest.local' => 'Customer@123',
+            'aarav@booknest.local'  => 'Author@123',
+            'meera@booknest.local'  => 'Author@123',
+            'vikram@booknest.local' => 'Author@123',
+            'priya@booknest.local'  => 'Customer@123',
         ];
 
         $update = $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?");

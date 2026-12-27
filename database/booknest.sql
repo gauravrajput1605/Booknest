@@ -12,6 +12,14 @@ USE `booknest_db`;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `cashfree_refunds`;
+DROP TABLE IF EXISTS `cashfree_webhook_logs`;
+DROP TABLE IF EXISTS `cashfree_settlements`;
+DROP TABLE IF EXISTS `cashfree_vendor_allocations`;
+DROP TABLE IF EXISTS `cashfree_payment_transactions`;
+DROP TABLE IF EXISTS `cashfree_orders`;
+DROP TABLE IF EXISTS `cashfree_easy_split_config`;
+DROP TABLE IF EXISTS `author_vendors`;
 DROP TABLE IF EXISTS `demo_withdrawal_requests`;
 DROP TABLE IF EXISTS `author_payment_allocations`;
 DROP TABLE IF EXISTS `demo_payment_sessions`;
@@ -545,6 +553,165 @@ CREATE TABLE `demo_withdrawal_requests` (
   CONSTRAINT `fk_demo_wd_reviewer` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 25. Cashfree Author Vendors Table (Easy Split Vendor Mapping)
+CREATE TABLE `author_vendors` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `author_id` INT UNSIGNED NOT NULL,
+  `cashfree_vendor_id` VARCHAR(64) NOT NULL,
+  `onboarding_status` VARCHAR(40) NOT NULL DEFAULT 'PENDING',
+  `test_settlement_info` TEXT DEFAULT NULL,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `last_api_response` TEXT DEFAULT NULL,
+  `onboarded_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_author_vendor_author` (`author_id`),
+  UNIQUE KEY `uq_author_vendor_cf_id` (`cashfree_vendor_id`),
+  CONSTRAINT `fk_av_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 26. Cashfree Easy Split Sandbox Status Cache Table
+CREATE TABLE `cashfree_easy_split_config` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `status` VARCHAR(40) NOT NULL DEFAULT 'NOT_CHECKED',
+  `last_checked_at` DATETIME DEFAULT NULL,
+  `last_error` VARCHAR(255) DEFAULT NULL,
+  `raw_response` TEXT DEFAULT NULL,
+  `updated_by` INT UNSIGNED DEFAULT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_es_env` (`environment`),
+  CONSTRAINT `fk_cf_es_user` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 27. Cashfree Orders Table
+CREATE TABLE `cashfree_orders` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `merchant_order_id` VARCHAR(64) NOT NULL,
+  `cf_order_id` VARCHAR(80) DEFAULT NULL,
+  `payment_session_id` VARCHAR(255) DEFAULT NULL,
+  `cf_payment_id` VARCHAR(80) DEFAULT NULL,
+  `qr_code_base64` MEDIUMTEXT DEFAULT NULL,
+  `order_amount` DECIMAL(10,2) NOT NULL,
+  `delivery_charge` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `order_status` VARCHAR(40) NOT NULL DEFAULT 'ACTIVE',
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `easy_split_applied` TINYINT(1) NOT NULL DEFAULT 1,
+  `raw_response` MEDIUMTEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_orders_order` (`order_id`),
+  UNIQUE KEY `uq_cf_orders_merchant` (`merchant_order_id`),
+  CONSTRAINT `fk_cf_orders_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 28. Cashfree Payment Transactions Table
+CREATE TABLE `cashfree_payment_transactions` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `cashfree_order_id` INT UNSIGNED NOT NULL,
+  `order_id` INT UNSIGNED NOT NULL,
+  `cf_payment_id` VARCHAR(80) NOT NULL,
+  `payment_status` VARCHAR(40) NOT NULL,
+  `payment_method` VARCHAR(50) DEFAULT 'upi_qrcode',
+  `payment_amount` DECIMAL(10,2) NOT NULL,
+  `bank_reference` VARCHAR(100) DEFAULT NULL,
+  `payment_time` DATETIME DEFAULT NULL,
+  `raw_response` MEDIUMTEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_pt_cf_payment` (`cf_payment_id`),
+  KEY `idx_cf_pt_order` (`order_id`),
+  CONSTRAINT `fk_cf_pt_cf_order` FOREIGN KEY (`cashfree_order_id`) REFERENCES `cashfree_orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_pt_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 29. Cashfree Order-Level Vendor Allocations Table
+CREATE TABLE `cashfree_vendor_allocations` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL,
+  `order_item_id` INT UNSIGNED NOT NULL,
+  `author_id` INT UNSIGNED NOT NULL,
+  `cashfree_vendor_id` VARCHAR(64) NOT NULL,
+  `allocated_amount` DECIMAL(10,2) NOT NULL,
+  `commission_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `settlement_status` ENUM('pending', 'initiated', 'settled', 'failed', 'refunded') NOT NULL DEFAULT 'pending',
+  `settlement_ref` VARCHAR(100) DEFAULT NULL,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_va_item` (`order_item_id`),
+  KEY `idx_cf_va_order` (`order_id`),
+  KEY `idx_cf_va_author` (`author_id`),
+  CONSTRAINT `fk_cf_va_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_va_item` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_va_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 30. Cashfree Settlements Table
+CREATE TABLE `cashfree_settlements` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `settlement_ref` VARCHAR(100) NOT NULL,
+  `order_id` INT UNSIGNED DEFAULT NULL,
+  `author_id` INT UNSIGNED NOT NULL,
+  `cashfree_vendor_id` VARCHAR(64) NOT NULL,
+  `amount` DECIMAL(10,2) NOT NULL,
+  `entity_status` VARCHAR(40) NOT NULL,
+  `error_reason` VARCHAR(255) DEFAULT NULL,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `raw_response` TEXT DEFAULT NULL,
+  `simulated_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_settle_ref` (`settlement_ref`),
+  KEY `idx_cf_settle_order` (`order_id`),
+  KEY `idx_cf_settle_author` (`author_id`),
+  CONSTRAINT `fk_cf_settle_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_cf_settle_author` FOREIGN KEY (`author_id`) REFERENCES `authors` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_settle_user` FOREIGN KEY (`simulated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 31. Cashfree Webhook Event Logs Table
+CREATE TABLE `cashfree_webhook_logs` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `event_id` VARCHAR(120) NOT NULL,
+  `event_type` VARCHAR(80) NOT NULL,
+  `merchant_order_id` VARCHAR(64) DEFAULT NULL,
+  `signature_valid` TINYINT(1) NOT NULL DEFAULT 0,
+  `payload_hash` CHAR(64) NOT NULL,
+  `raw_payload` MEDIUMTEXT NOT NULL,
+  `processed` TINYINT(1) NOT NULL DEFAULT 0,
+  `processing_note` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_wh_event` (`event_id`),
+  UNIQUE KEY `uq_cf_wh_hash` (`payload_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 32. Cashfree Refunds Table
+CREATE TABLE `cashfree_refunds` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `refund_id` VARCHAR(64) NOT NULL,
+  `order_id` INT UNSIGNED NOT NULL,
+  `cf_refund_id` VARCHAR(80) DEFAULT NULL,
+  `refund_amount` DECIMAL(10,2) NOT NULL,
+  `refund_status` VARCHAR(40) NOT NULL,
+  `refund_note` VARCHAR(255) DEFAULT NULL,
+  `environment` ENUM('sandbox', 'production') NOT NULL DEFAULT 'sandbox',
+  `raw_response` TEXT DEFAULT NULL,
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cf_refund_id` (`refund_id`),
+  KEY `idx_cf_refund_order` (`order_id`),
+  CONSTRAINT `fk_cf_refund_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_cf_refund_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================================
 -- Seed Data (Demo Accounts, Categories, Realistic Sample Books, Orders & Reviews)
 -- Note: On first page load, includes/init.php automatically replaces
@@ -553,6 +720,7 @@ CREATE TABLE `demo_withdrawal_requests` (
 --   Admin:    admin@booknest.local    / Admin@123
 --   Author 1: aarav@booknest.local    / Author@123
 --   Author 2: meera@booknest.local    / Author@123
+--   Author 3: vikram@booknest.local   / Author@123
 --   Customer: priya@booknest.local    / Customer@123
 -- ============================================================================
 
@@ -560,11 +728,18 @@ INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `phone`, `a
 (1, 'BookNest Admin', 'admin@booknest.local', 'NEEDS_PASSWORD_INIT', 'admin', '9876543210', 'BookNest Publishing House, MG Road', 'Pune', 'Maharashtra', '411001', 'active'),
 (2, 'Aarav Kulkarni', 'aarav@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9822011223', '14 Sahyadri Colony, Kothrud', 'Pune', 'Maharashtra', '411038', 'active'),
 (3, 'Meera Deshmukh', 'meera@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9890044556', '22 Lakeview Apartments, Indiranagar', 'Bengaluru', 'Karnataka', '560038', 'active'),
-(4, 'Priya Sharma', 'priya@booknest.local', 'NEEDS_PASSWORD_INIT', 'customer', '9765432109', 'Flat 304, Rose Residency, Baner', 'Pune', 'Maharashtra', '411045', 'active');
+(4, 'Priya Sharma', 'priya@booknest.local', 'NEEDS_PASSWORD_INIT', 'customer', '9765432109', 'Flat 304, Rose Residency, Baner', 'Pune', 'Maharashtra', '411045', 'active'),
+(5, 'Vikram Rao', 'vikram@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9811223344', '9 Residency Road', 'Hyderabad', 'Telangana', '500001', 'active');
 
 INSERT INTO `authors` (`id`, `user_id`, `pen_name`, `bio`, `qualification`, `website`, `upi_id`, `upi_qr_image`, `bank_details`, `verified`) VALUES
 (1, 2, 'Aarav Kulkarni', 'Software educator and technical writer focusing on practical web development, databases, and computer science fundamentals for diploma and engineering students.', 'M.E. Computer Engineering', 'https://aaravwrites.example.com', 'aarav.books@upi', 'qr_author_1.png', 'HDFC Bank - A/C 50100022994821 - IFSC HDFC0000104', 1),
-(2, 3, 'Meera Deshmukh', 'Contemporary fiction author and essayist writing thoughtful stories about everyday resilience, coastal towns, and modern Indian families.', 'M.A. English Literature', 'https://meeradeshmukh.example.com', 'meera.books@upi', 'qr_author_2.png', 'SBI - A/C 30450011999104 - IFSC SBIN0000455', 1);
+(2, 3, 'Meera Deshmukh', 'Contemporary fiction author and essayist writing thoughtful stories about everyday resilience, coastal towns, and modern Indian families.', 'M.A. English Literature', 'https://meeradeshmukh.example.com', 'meera.books@upi', 'qr_author_2.png', 'SBI - A/C 30450011999104 - IFSC SBIN0000455', 1),
+(3, 5, 'Vikram Rao', 'Computer science instructor authoring concise handbooks on algorithms, Python, and technical interview preparation.', 'M.Tech Data Science', 'https://vikramrao.example.com', NULL, NULL, 'ICICI Bank - A/C 000401998877 - IFSC ICIC0000004', 1);
+
+INSERT INTO `author_vendors` (`author_id`, `cashfree_vendor_id`, `onboarding_status`, `test_settlement_info`, `environment`) VALUES
+(1, 'BN_AUTHOR_001', 'PENDING', '{"sandbox_upi":"success@upi","schedule_option":1,"mode":"sandbox_test_only"}', 'sandbox'),
+(2, 'BN_AUTHOR_002', 'PENDING', '{"sandbox_upi":"success@upi","schedule_option":1,"mode":"sandbox_test_only"}', 'sandbox'),
+(3, 'BN_AUTHOR_003', 'PENDING', '{"sandbox_upi":"success@upi","schedule_option":1,"mode":"sandbox_test_only"}', 'sandbox');
 
 INSERT INTO `subscription_plans` (`id`, `name`, `slug`, `price`, `duration_days`, `description`, `is_active`) VALUES
 (1, 'Monthly Plan', 'monthly-plan', 199.00, 30, 'Publish and sell unlimited books for 30 days with 0% sales commission.', 1),
@@ -573,7 +748,8 @@ INSERT INTO `subscription_plans` (`id`, `name`, `slug`, `price`, `duration_days`
 
 INSERT INTO `author_subscriptions` (`id`, `author_id`, `plan_id`, `status`, `start_date`, `expiry_date`, `is_renewal`, `admin_remarks`, `reviewed_by`, `reviewed_at`) VALUES
 (1, 1, 3, 'active', '2026-11-01 10:00:00', DATE_ADD(NOW(), INTERVAL 320 DAY), 0, 'Initial yearly subscription approved by Admin.', 1, '2026-11-01 10:15:00'),
-(2, 2, 2, 'active', '2026-11-15 12:00:00', DATE_ADD(NOW(), INTERVAL 65 DAY), 0, 'Initial quarterly subscription approved by Admin.', 1, '2026-11-15 12:15:00');
+(2, 2, 2, 'active', '2026-11-15 12:00:00', DATE_ADD(NOW(), INTERVAL 65 DAY), 0, 'Initial quarterly subscription approved by Admin.', 1, '2026-11-15 12:15:00'),
+(3, 3, 1, 'active', '2026-12-01 10:00:00', DATE_ADD(NOW(), INTERVAL 30 DAY), 0, 'Initial monthly subscription approved by Admin.', 1, '2026-12-01 10:15:00');
 
 INSERT INTO `subscription_payments` (`id`, `subscription_id`, `author_id`, `plan_id`, `amount`, `utr_number`, `payment_method`, `payment_status`, `payment_date`, `verified_by`, `verified_at`) VALUES
 (1, 1, 1, 3, 1499.00, '430112233445', 'upi_qr', 'approved', '2026-11-01 09:55:00', 1, '2026-11-01 10:15:00'),
@@ -598,7 +774,8 @@ INSERT INTO `books` (`id`, `author_id`, `category_id`, `title`, `slug`, `isbn`, 
 (5, 1, 1, 'Clean HTML, CSS & Bootstrap 5', 'clean-html-css-bootstrap-5', '978-93-5401-105-0', 'Learn responsive layout principles, semantic HTML5, CSS grid and flexbox fundamentals, and clean Bootstrap 5 components for real-world student and freelance projects.', 'English', 240, 2026, 'cover_html_bootstrap.png', 'ebook_html_bootstrap.pdf', 0, 'approved', '2026-12-01 16:00:00'),
 (6, 2, 5, 'Small Studio, Steady Income', 'small-studio-steady-income', '978-93-5401-106-7', 'An honest handbook for independent writers, designers, and developers on pricing projects fairly, managing cash flow, and building client trust.', 'English', 198, 2026, 'cover_small_studio.png', NULL, 0, 'approved', '2026-12-03 12:20:00'),
 (7, 1, 3, 'Computer Networks: Exam Companion', 'computer-networks-exam-companion', '978-93-5401-107-4', 'Concise notes on OSI layers, TCP/IP, subnetting practice problems, routing protocols, and HTTP security tailored for semester exam preparation.', 'English', 190, 2026, 'cover_networks.png', 'ebook_networks.pdf', 0, 'approved', '2026-12-05 08:30:00'),
-(8, 2, 2, 'The Tea Stall at Platform Four', 'the-tea-stall-at-platform-four', '978-93-5401-108-1', 'Twelve interconnected short stories of commuters, students, and retired railway clerks whose paths cross over evening chai at a small-town junction.', 'English', 212, 2026, 'cover_platform_four.png', 'ebook_platform_four.pdf', 0, 'pending', NULL);
+(8, 2, 2, 'The Tea Stall at Platform Four', 'the-tea-stall-at-platform-four', '978-93-5401-108-1', 'Twelve interconnected short stories of commuters, students, and retired railway clerks whose paths cross over evening chai at a small-town junction.', 'English', 212, 2026, 'cover_platform_four.png', 'ebook_platform_four.pdf', 0, 'pending', NULL),
+(9, 3, 1, 'Applied Data Structures in Python', 'applied-data-structures-in-python', '978-93-5401-109-8', 'Hands-on guide to arrays, linked lists, trees, graphs, and recursion patterns in Python with exam-ready complexity breakdowns.', 'English', 260, 2026, 'cover_db_systems.png', 'ebook_php_mysql.pdf', 0, 'approved', '2026-12-06 10:00:00');
 
 INSERT INTO `book_formats` (`book_id`, `format_type`, `is_available`) VALUES
 (1, 'ebook', 1), (1, 'physical', 1),
@@ -608,7 +785,8 @@ INSERT INTO `book_formats` (`book_id`, `format_type`, `is_available`) VALUES
 (5, 'ebook', 1), (5, 'physical', 1),
 (6, 'physical', 1),
 (7, 'ebook', 1),
-(8, 'ebook', 1), (8, 'physical', 1);
+(8, 'ebook', 1), (8, 'physical', 1),
+(9, 'ebook', 1), (9, 'physical', 1);
 
 INSERT INTO `book_prices` (`book_id`, `format_type`, `price`) VALUES
 (1, 'ebook', 199.00), (1, 'physical', 399.00),
@@ -618,7 +796,8 @@ INSERT INTO `book_prices` (`book_id`, `format_type`, `price`) VALUES
 (5, 'ebook', 179.00), (5, 'physical', 369.00),
 (6, 'physical', 320.00),
 (7, 'ebook', 149.00),
-(8, 'ebook', 159.00), (8, 'physical', 329.00);
+(8, 'ebook', 159.00), (8, 'physical', 329.00),
+(9, 'ebook', 150.00), (9, 'physical', 299.00);
 
 INSERT INTO `inventory` (`book_id`, `stock_quantity`, `low_stock_threshold`) VALUES
 (1, 35, 5),
@@ -628,7 +807,8 @@ INSERT INTO `inventory` (`book_id`, `stock_quantity`, `low_stock_threshold`) VAL
 (5, 24, 5),
 (6, 15, 5),
 (7, 0, 5),
-(8, 20, 5);
+(8, 20, 5),
+(9, 25, 5);
 
 INSERT INTO `book_submissions` (`book_id`, `author_id`, `submission_status`, `admin_remarks`, `reviewed_by`, `submitted_at`, `reviewed_at`) VALUES
 (1, 1, 'approved', 'Well-structured technical manuscript. Approved for publication.', 1, '2026-11-08 11:00:00', '2026-11-10 10:00:00'),

@@ -8,10 +8,12 @@ $ordersStmt = $pdo->prepare("
     SELECT o.*,
            p.id AS payment_id, p.payment_gateway, p.transaction_id, p.utr_number, p.payment_method,
            p.verification_status, p.screenshot_path, p.is_suspicious, p.verification_remarks,
-           dps.session_token AS demo_session_token, dps.status AS demo_session_status
+           dps.session_token AS demo_session_token, dps.status AS demo_session_status,
+           co.merchant_order_id AS cf_merchant_order_id, co.cf_order_id, co.order_status AS cf_order_status
     FROM orders o
     LEFT JOIN payments p ON p.order_id = o.id
     LEFT JOIN demo_payment_sessions dps ON dps.order_id = o.id
+    LEFT JOIN cashfree_orders co ON co.order_id = o.id
     WHERE o.user_id = ?
     ORDER BY o.created_at DESC
 ");
@@ -69,6 +71,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         Order #<?= e($order['order_number']) ?>
                         <?php if ((int)($order['is_demo'] ?? 0) === 1): ?>
                             <span class="badge bg-info ms-1">DEMO</span>
+                        <?php elseif (!empty($order['cf_merchant_order_id'])): ?>
+                            <span class="badge bg-info ms-1">CASHFREE SANDBOX</span>
                         <?php endif; ?>
                     </div>
                     <div class="small text-muted">
@@ -78,12 +82,30 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <?php if (!empty($order['transaction_id'])): ?>
                                 &bull; Txn: <code><?= e($order['transaction_id']) ?></code>
                             <?php endif; ?>
+                        <?php elseif (!empty($order['cf_merchant_order_id'])): ?>
+                            &bull; <span class="fw-semibold text-navy">Cashfree Easy Split QR</span>
+                            <?php if (!empty($order['cf_order_id'])): ?>
+                                &bull; CF Order: <code><?= e($order['cf_order_id']) ?></code>
+                            <?php endif; ?>
                         <?php elseif (($order['payment_method'] ?? '') === 'cod'): ?>
                             &bull; <span class="fw-semibold text-navy">Cash on Delivery</span>
                         <?php elseif (!empty($order['utr_number'])): ?>
                             &bull; UTR: <code><?= e($order['utr_number']) ?></code> (<?= e(strtoupper($order['payment_method'])) ?>)
                         <?php endif; ?>
                     </div>
+                    <?php if (!empty($order['cf_merchant_order_id']) && $order['payment_status'] === 'pending'): ?>
+                        <div class="mt-2">
+                            <a href="<?= e(url('customer/cashfree_pay.php?order_id=' . urlencode($order['cf_merchant_order_id']))) ?>" class="btn btn-primary btn-sm">
+                                <i class="bi bi-qr-code-scan me-1"></i>Pay / Verify Cashfree Sandbox QR
+                            </a>
+                        </div>
+                    <?php elseif (!empty($order['cf_merchant_order_id'])): ?>
+                        <div class="mt-1">
+                            <a href="<?= e(url('customer/cashfree_pay.php?order_id=' . urlencode($order['cf_merchant_order_id']))) ?>" class="small text-decoration-none">
+                                <i class="bi bi-receipt me-1"></i>View Cashfree Sandbox Receipt
+                            </a>
+                        </div>
+                    <?php endif; ?>
                     <?php if (!empty($order['demo_session_token']) && $order['demo_session_status'] === 'pending'): ?>
                         <div class="mt-2">
                             <a href="<?= e(url('customer/demo_payment.php?session=' . urlencode($order['demo_session_token']))) ?>" class="btn btn-primary btn-sm">

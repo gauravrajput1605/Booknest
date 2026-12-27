@@ -4,6 +4,27 @@
  * Database settings, base URL detection, upload paths, and payment mode.
  */
 
+// Load project .env file if present (gitignored) without overwriting system env vars
+$envFilePath = dirname(__DIR__) . '/.env';
+if (is_file($envFilePath) && is_readable($envFilePath)) {
+    $envLines = file($envFilePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($envLines !== false) {
+        foreach ($envLines as $envLine) {
+            $trimmed = trim($envLine);
+            if ($trimmed === '' || $trimmed[0] === '#' || strpos($trimmed, '=') === false) {
+                continue;
+            }
+            [$k, $v] = explode('=', $trimmed, 2);
+            $k = trim($k);
+            $v = trim($v, " \t\n\r\0\x0B\"'");
+            if ($k !== '' && getenv($k) === false) {
+                putenv($k . '=' . $v);
+                $_ENV[$k] = $v;
+            }
+        }
+    }
+}
+
 // Optional local/production override (gitignored)
 if (file_exists(__DIR__ . '/config.local.php')) {
     require_once __DIR__ . '/config.local.php';

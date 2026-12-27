@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
 }
 
 $demoSummary = demo_get_author_summary($pdo, $authorId);
+$cfAuthorDash = cashfree_sandbox_get_author_dashboard($pdo, $authorId);
 
 sync_expired_subscriptions($pdo);
 $activeSub = get_active_subscription($pdo, $authorId);
@@ -392,6 +393,105 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
             </table>
         </div>
     <?php endif; ?>
+</div>
+
+<!-- Cashfree Sandbox & Easy Split Settlements Section -->
+<div id="cashfreeSandboxSection" class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-info">CASHFREE SANDBOX TRANSACTIONS ONLY</span>
+                <span class="badge bg-<?= ($cfAuthorDash['vendor']['onboarding_status'] ?? '') === 'ACTIVE' ? 'success' : 'warning' ?>">
+                    Vendor <?= e($cfAuthorDash['vendor']['cashfree_vendor_id']) ?>: <?= e($cfAuthorDash['vendor']['onboarding_status']) ?>
+                </span>
+            </div>
+            <h2 class="h6 fw-bold mb-0">Cashfree Easy Split Sales &amp; Settlements (Sandbox)</h2>
+            <p class="small text-muted mb-0">Order-wise multi-vendor allocations processed through Cashfree Sandbox Easy Split (test environment — no real transfers).</p>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Books Sold (Sandbox)</div>
+                <div class="bn-stat-value"><?= (int)$cfAuthorDash['stats']['books_sold'] ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-xl">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Total Allocated Sales</div>
+                <div class="bn-stat-value"><?= e(format_price($cfAuthorDash['stats']['total_allocated'])) ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-xl">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Pending Settlement</div>
+                <div class="bn-stat-value"><?= e(format_price($cfAuthorDash['stats']['pending_settlement'])) ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-xl">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Successful Settlements</div>
+                <div class="bn-stat-value text-success"><?= e(format_price($cfAuthorDash['stats']['successful_settlement'])) ?></div>
+            </div>
+        </div>
+        <div class="col-6 col-xl">
+            <div class="bn-stat-box">
+                <div class="small text-muted">Failed Settlements</div>
+                <div class="bn-stat-value text-danger"><?= e(format_price($cfAuthorDash['stats']['failed_settlement'])) ?></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Book</th>
+                    <th>Allocated</th>
+                    <th>Transaction IDs (Sandbox)</th>
+                    <th>Settlement Ref</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if ($cfAuthorDash['allocations']): ?>
+                    <?php foreach ($cfAuthorDash['allocations'] as $ca): ?>
+                        <tr>
+                            <td class="small">
+                                <span class="badge bg-info me-1">SANDBOX</span>
+                                <div class="fw-semibold mt-1">#<?= e($ca['order_number']) ?></div>
+                                <div class="text-muted"><?= e(date('d M Y', strtotime($ca['order_date']))) ?></div>
+                            </td>
+                            <td class="small">
+                                <div class="fw-semibold"><?= e($ca['book_title']) ?></div>
+                                <span class="bn-format-pill"><?= e(format_badge_label($ca['format_type'])) ?> &times; <?= (int)$ca['quantity'] ?></span>
+                            </td>
+                            <td class="fw-bold"><?= e(format_price($ca['allocated_amount'])) ?></td>
+                            <td class="small">
+                                <div>CF Pay: <code><?= e($ca['cf_payment_id'] ?: '-') ?></code></div>
+                                <?php if (!empty($ca['bank_reference'])): ?>
+                                    <div class="text-muted">Ref: <code><?= e($ca['bank_reference']) ?></code></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="small">
+                                <?= !empty($ca['settlement_ref']) ? '<code>' . e($ca['settlement_ref']) . '</code>' : '<span class="text-muted">-</span>' ?>
+                            </td>
+                            <td class="small">
+                                <span class="badge bg-<?= e(status_badge_class($ca['payment_status'])) ?>"><?= e(ucfirst($ca['payment_status'])) ?></span>
+                                <span class="badge bg-<?= e(status_badge_class($ca['settlement_status'])) ?>"><?= e(ucfirst($ca['settlement_status'])) ?></span>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">No Cashfree Sandbox allocations recorded yet.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
 </div>
 
 <?php require_once __DIR__ . '/../includes/dashboard_footer.php'; ?>
