@@ -408,8 +408,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <span><?= e(format_price($totalAmount)) ?></span>
                 </div>
 
-                <button type="submit" id="checkoutSubmitBtn" class="btn btn-primary w-100 py-2">
-                    <i class="bi bi-shield-check me-2"></i>Proceed to Checkout
+                <button type="submit" id="checkoutSubmitBtn" class="btn btn-primary w-100 py-2" data-pay-amount="<?= e(format_price($totalAmount)) ?>">
+                    <i class="bi bi-lock-fill me-2"></i>Pay <?= e(format_price($totalAmount)) ?>
                 </button>
             </div>
         </div>

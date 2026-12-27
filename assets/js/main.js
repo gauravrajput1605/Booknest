@@ -148,7 +148,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (isCod) {
           checkoutSubmitBtn.innerHTML = '<i class="bi bi-cash-coin me-2"></i>Place Cash on Delivery Order';
         } else {
-          checkoutSubmitBtn.innerHTML = '<i class="bi bi-qr-code-scan me-2"></i>Pay with Cashfree Payment Gateway';
+          const amt = checkoutSubmitBtn.getAttribute('data-pay-amount') || '';
+          checkoutSubmitBtn.innerHTML = '<i class="bi bi-lock-fill me-2"></i>' + (amt ? ('Pay ' + amt) : 'Pay Now');
         }
       }
     }

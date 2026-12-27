@@ -19,11 +19,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $res = cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, (int)$user['id']);
             $flashType = $res['status'] === 'PAID' ? 'success' : ($res['status'] === 'FAILED' ? 'danger' : 'info');
             set_flash($flashType, $res['message']);
-        } elseif ($action === 'simulate_qr') {
-            $simStatus = strtoupper(trim((string)($_POST['sim_status'] ?? 'SUCCESS')));
-            $res = cashfree_sandbox_simulate_qr_payment($pdo, $merchantOrderId, (int)$user['id'], $simStatus);
-            $flashType = $res['status'] === 'PAID' ? 'success' : ($res['status'] === 'FAILED' ? 'danger' : 'info');
-            set_flash($flashType, $res['message']);
         }
     } catch (Throwable $e) {
         set_flash('danger', $e->getMessage());
@@ -46,6 +41,17 @@ $cfOrder = $ordStmt->fetch();
 if (!$cfOrder) {
     set_flash('danger', 'Cashfree Sandbox order not found.');
     redirect(url('customer/orders.php'));
+}
+
+// Auto-verify with Cashfree backend whenever returning from Cashfree Modal / return_url while order is still pending
+if (in_array($cfOrder['bn_payment_status'], ['pending', 'initiated'], true)) {
+    try {
+        cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, (int)$user['id']);
+        $ordStmt->execute([$merchantOrderId, $user['id']]);
+        $cfOrder = $ordStmt->fetch();
+    } catch (Throwable $e) {
+        // Leave pending silently so customer can still complete payment or click Refresh Status
+    }
 }
 
 $itemsStmt = $pdo->prepare("
@@ -198,54 +204,32 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     <div class="row g-4">
         <div class="col-lg-6">
             <div class="bn-form-box text-center">
-                <span class="badge bg-info mb-2">CASHFREE SANDBOX UPI QR</span>
-                <h2 class="h5 fw-bold mb-1">Payable Amount: <?= e(format_price($cfOrder['order_amount'])) ?></h2>
+                <span class="badge bg-info mb-2">CASHFREE SANDBOX CHECKOUT</span>
+                <h2 class="h4 fw-bold mb-1">Pay <?= e(format_price($cfOrder['order_amount'])) ?></h2>
                 <p class="small text-muted mb-3">
-                    CF Order: <code><?= e($cfOrder['cf_order_id'] ?: '-') ?></code> &bull;
-                    CF Payment: <code><?= e($cfOrder['cf_payment_id'] ?: 'Session Created') ?></code>
+                    Order Ref: <code><?= e($cfOrder['cf_order_id'] ?: $cfOrder['merchant_order_id']) ?></code>
                 </p>
 
                 <?php if ($qrSrc !== ''): ?>
                     <div class="p-3 rounded border bg-subtle-blue d-inline-block mb-3">
-                        <img src="<?= e($qrSrc) ?>" alt="Cashfree Sandbox UPI QR" style="width: 195px; height: 195px; background: #fff; border-radius: 8px; padding: 6px;">
-                        <div class="small text-muted mt-2">Official Cashfree Sandbox Dynamic QR (<code>/pg/orders/sessions</code>)</div>
-                    </div>
-                <?php else: ?>
-                    <div class="alert alert-warning small text-start mb-3">
-                        QR payload was not returned directly by <code>/pg/orders/sessions</code>; use the Cashfree Sandbox Checkout button below or the official Sandbox Simulate API actions.
+                        <img src="<?= e($qrSrc) ?>" alt="Cashfree UPI QR" style="width: 195px; height: 195px; background: #fff; border-radius: 8px; padding: 6px;">
+                        <div class="small text-muted mt-2">Scan with any UPI App or click Pay below</div>
                     </div>
                 <?php endif; ?>
 
                 <div class="d-grid gap-2">
                     <?php if (!empty($cfOrder['payment_session_id'])): ?>
-                        <button type="button" id="cfSandboxDropBtn" class="btn btn-primary fw-semibold">
-                            <i class="bi bi-window me-2"></i>Open Cashfree Sandbox Checkout Modal
+                        <button type="button" id="cfSandboxDropBtn" class="btn btn-primary py-2 fw-semibold">
+                            <i class="bi bi-lock-fill me-2"></i>Pay <?= e(format_price($cfOrder['order_amount'])) ?>
                         </button>
                     <?php endif; ?>
 
-                    <form method="POST" action="<?= e(url('customer/cashfree_pay.php')) ?>" class="d-grid gap-2 mt-2 pt-2 border-top">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="merchant_order_id" value="<?= e($cfOrder['merchant_order_id']) ?>">
-                        <input type="hidden" name="action" value="simulate_qr">
-
-                        <div class="small text-muted fw-semibold">Cashfree Sandbox Simulate API (<code>POST /pg/simulate</code>)</div>
-                        <button type="submit" name="sim_status" value="SUCCESS" class="btn btn-success btn-sm fw-semibold">
-                            Simulate Payment SUCCESS &amp; Verify
-                        </button>
-                        <button type="submit" name="sim_status" value="FAILED" class="btn btn-danger btn-sm fw-semibold">
-                            Simulate Payment FAILED &amp; Verify
-                        </button>
-                        <button type="submit" name="sim_status" value="PENDING" class="btn btn-outline-secondary btn-sm">
-                            Simulate Payment PENDING &amp; Check
-                        </button>
-                    </form>
-
-                    <form method="POST" action="<?= e(url('customer/cashfree_pay.php')) ?>" class="d-grid">
+                    <form method="POST" action="<?= e(url('customer/cashfree_pay.php')) ?>" class="d-grid mt-1">
                         <?= csrf_field() ?>
                         <input type="hidden" name="merchant_order_id" value="<?= e($cfOrder['merchant_order_id']) ?>">
                         <input type="hidden" name="action" value="verify_payment">
-                        <button type="submit" class="btn btn-outline-primary btn-sm">
-                            <i class="bi bi-arrow-clockwise me-1"></i>Verify Payment Status via Cashfree API
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Refresh Payment Status
                         </button>
                     </form>
                 </div>
@@ -305,6 +289,8 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                         cashfree.checkout({
                             paymentSessionId: <?= json_encode($cfOrder['payment_session_id']) ?>,
                             redirectTarget: "_modal"
+                        }).then(function () {
+                            window.location.reload();
                         });
                     });
                 }
