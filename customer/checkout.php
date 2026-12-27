@@ -353,23 +353,33 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                 </div>
 
                 <div id="cashfreeSandboxNoticeBox" class="alert alert-info small <?= $selectedMethod === 'cashfree_sandbox' ? '' : 'd-none' ?> mb-0">
+                    <?php $isSingleCartAuthor = (count($authorPayees) === 1); ?>
                     <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="badge bg-info">CASHFREE SANDBOX + EASY SPLIT</span>
-                        <strong>One Cart &rarr; One Order &rarr; One QR &rarr; <?= count($authorPayees) ?> Author(s)</strong>
+                        <span class="badge bg-info"><?= $isSingleCartAuthor ? 'CASHFREE DIRECT AUTHOR PAYMENT' : 'CASHFREE SANDBOX + EASY SPLIT' ?></span>
+                        <strong>
+                            <?php if ($isSingleCartAuthor): ?>
+                                <?php $singleAuthor = reset($authorPayees); ?>
+                                One Order &rarr; One QR &rarr; Direct to Author <?= e($singleAuthor['author_name']) ?>
+                            <?php else: ?>
+                                One Cart &rarr; One Order &rarr; One QR &rarr; <?= count($authorPayees) ?> Authors
+                            <?php endif; ?>
+                        </strong>
                     </div>
                     <?php if (!$cfSandboxConfigured): ?>
                         <div class="text-danger fw-semibold">Sandbox credentials are not configured yet in <code>.env</code> (Admin must add <code>CASHFREE_APP_ID</code> &amp; <code>CASHFREE_SECRET_KEY</code>).</div>
+                    <?php elseif ($isSingleCartAuthor): ?>
+                        <div>100% of this payment (<?= e(format_price($totalAmount)) ?><?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? ' + ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '' ?>) directs to <strong><?= e($singleAuthor['author_name']) ?></strong> with <strong>0% BookNest commission</strong> via Cashfree Payment Gateway.</div>
                     <?php elseif (($cfEsCached['status'] ?? '') !== 'ACTIVE'): ?>
-                        <div class="text-danger fw-semibold">Easy Split Sandbox status is <code><?= e($cfEsCached['status'] ?? 'NOT_CHECKED') ?></code>. Admin must activate Easy Split before split checkout.</div>
+                        <div class="text-danger fw-semibold">Easy Split Sandbox status is <code><?= e($cfEsCached['status'] ?? 'NOT_CHECKED') ?></code>. Admin must activate Easy Split before multi-author split checkout.</div>
                     <?php elseif ($cfInactiveVendors): ?>
                         <div class="text-danger fw-semibold">
-                            Cashfree split checkout requires every cart author to be <code>ACTIVE</code> in Cashfree Sandbox:
+                            Multi-author split checkout requires every cart author to be <code>ACTIVE</code> in Cashfree Sandbox:
                             <?php foreach ($cfInactiveVendors as $iv): ?>
                                 <div>&bull; <?= e($iv['author_name']) ?> (<code><?= e($iv['cashfree_vendor_id']) ?></code>): <code><?= e($iv['onboarding_status']) ?></code></div>
                             <?php endforeach; ?>
                         </div>
                     <?php else: ?>
-                        Creates one Cashfree Sandbox order with Easy Split <code>order_splits</code> across <?= count($authorPayees) ?> <?= count($authorPayees) === 1 ? 'author' : 'authors' ?> (<?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? 'incl. ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '0% BookNest commission' ?>) and generates one UPI QR checkout session.
+                        Creates one Cashfree Sandbox order with Easy Split <code>order_splits</code> across <?= count($authorPayees) ?> authors (<?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? 'incl. ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '0% BookNest commission' ?>) and generates one UPI QR checkout session.
                     <?php endif; ?>
                 </div>
 

@@ -494,12 +494,6 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         throw new RuntimeException('Cashfree Sandbox credentials are not configured in .env. Please add CASHFREE_APP_ID and CASHFREE_SECRET_KEY first.');
     }
 
-    // Check Easy Split status before allowing split order
-    $esCheck = cashfree_sandbox_fetch_easy_split_status($pdo, null);
-    if (!$esCheck['ok'] || $esCheck['status'] !== 'ACTIVE') {
-        throw new RuntimeException('Cashfree Easy Split is not ACTIVE in Sandbox (Current status: ' . ($esCheck['status'] ?? 'UNKNOWN') . ' — ' . ($esCheck['message'] ?? '') . '). Enable Easy Split in Admin Dashboard first.');
-    }
-
     $pdo->beginTransaction();
     try {
         $items = demo_fetch_cart_items($pdo, (int)$user['id']);
@@ -510,6 +504,7 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         $itemsTotal = 0.0;
         $hasPhysical = false;
         $authorBuckets = [];
+        $allAuthorsActive = true;
 
         foreach ($items as $item) {
             if ($item['book_status'] !== 'approved' || (int)$item['is_available'] !== 1) {
@@ -537,21 +532,44 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
             $aid = (int)$item['author_id'];
             if (!isset($authorBuckets[$aid])) {
                 $vendorRow = cashfree_sandbox_ensure_vendor_row($pdo, $aid);
-                if ($vendorRow['onboarding_status'] !== 'ACTIVE') {
-                    throw new RuntimeException('Author "' . $item['author_name'] . '" (' . $vendorRow['cashfree_vendor_id'] . ') is not yet ACTIVE in Cashfree Sandbox. Admin must onboard this vendor first.');
+                $isActiveVendor = (($vendorRow['onboarding_status'] ?? 'PENDING') === 'ACTIVE');
+                if (!$isActiveVendor) {
+                    $allAuthorsActive = false;
                 }
                 $authorBuckets[$aid] = [
                     'author_id'   => $aid,
                     'author_name' => $item['author_name'],
                     'vendor_id'   => $vendorRow['cashfree_vendor_id'],
+                    'is_active'   => $isActiveVendor,
                     'amount'      => 0.0,
                 ];
             }
             $authorBuckets[$aid]['amount'] = round($authorBuckets[$aid]['amount'] + $lineSubtotal, 2);
         }
 
-        if (count($authorBuckets) > CASHFREE_MAX_VENDORS_PER_ORDER) {
+        $authorCount = count($authorBuckets);
+        if ($authorCount > CASHFREE_MAX_VENDORS_PER_ORDER) {
             throw new RuntimeException('Cashfree Easy Split supports a maximum of ' . CASHFREE_MAX_VENDORS_PER_ORDER . ' authors/vendors per order. Please split your cart into smaller orders.');
+        }
+
+        $isSingleAuthor = ($authorCount === 1);
+        $esCheck = cashfree_sandbox_fetch_easy_split_status($pdo, null);
+        $esActive = ($esCheck['ok'] && ($esCheck['status'] ?? '') === 'ACTIVE');
+
+        // Multi-author combined orders require Easy Split ACTIVE + every author ACTIVE in Cashfree Sandbox.
+        // Single-author orders NEVER block if vendor onboarding is pending/IP-blocked: payment directs 100% to that single author.
+        if (!$isSingleAuthor) {
+            if (!$esActive) {
+                throw new RuntimeException('Cashfree Easy Split is not ACTIVE in Sandbox (Current status: ' . ($esCheck['status'] ?? 'UNKNOWN') . ' — ' . ($esCheck['message'] ?? '') . '). Enable Easy Split in Admin Dashboard first.');
+            }
+            foreach ($authorBuckets as $bucket) {
+                if (!$bucket['is_active']) {
+                    throw new RuntimeException('Author "' . $bucket['author_name'] . '" (' . $bucket['vendor_id'] . ') is not yet ACTIVE in Cashfree Sandbox. Admin must onboard this vendor for multi-author split orders.');
+                }
+            }
+            $applyEasySplit = true;
+        } else {
+            $applyEasySplit = ($esActive && $allAuthorsActive);
         }
 
         if ($hasPhysical) {
@@ -609,9 +627,13 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
                 'return_url' => $cleanBase . '/customer/cashfree_pay.php?order_id={order_id}',
                 'notify_url' => $cleanBase . '/cashfree_webhook.php',
             ],
-            'order_splits'     => $orderSplits,
-            'order_note'       => 'BookNest Easy Split Sandbox Order',
+            'order_note'       => $applyEasySplit
+                ? 'BookNest Easy Split Sandbox Order'
+                : 'BookNest Direct Single-Author Sandbox Order (0% Commission)',
         ];
+        if ($applyEasySplit) {
+            $createOrderPayload['order_splits'] = $orderSplits;
+        }
 
         $cfOrderRes = cashfree_sandbox_http_request('POST', '/orders', $createOrderPayload);
         if (!$cfOrderRes['ok']) {
@@ -626,11 +648,9 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         }
 
         // Request ONE unified UPI QR session via POST /pg/orders/sessions
-        $expiryIso = date('c', time() + 1800);
         $sessionPayload = [
-            'payment_session_id'      => $paymentSessionId,
-            'transaction_expiry_time' => $expiryIso,
-            'payment_method'          => [
+            'payment_session_id' => $paymentSessionId,
+            'payment_method'     => [
                 'upi' => [
                     'channel' => 'qrcode',
                 ],
@@ -710,7 +730,7 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
             INSERT INTO cashfree_orders (
                 order_id, merchant_order_id, cf_order_id, payment_session_id, cf_payment_id,
                 qr_code_base64, order_amount, delivery_charge, order_status, environment, easy_split_applied, raw_response
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sandbox', 1, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sandbox', ?, ?)
         ");
         $cfOrdStmt->execute([
             $orderId,
@@ -722,9 +742,13 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
             $orderAmount,
             $deliveryCharge,
             (string)($cfOrderData['order_status'] ?? 'ACTIVE'),
+            $applyEasySplit ? 1 : 0,
             json_encode(['order' => $cfOrderData, 'session' => $cfSessRes['data']]),
         ]);
 
+        $auditNote = $applyEasySplit
+            ? 'Created Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') with ' . count($orderSplits) . ' Easy Split vendor(s).'
+            : 'Created Direct Single-Author Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') for ' . reset($authorBuckets)['author_name'] . ' (0% commission).';
         log_payment_audit(
             $pdo,
             null,
@@ -732,7 +756,7 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
             (int)$user['id'],
             'customer',
             'cashfree_sandbox_order_created',
-            'Created Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') with ' . count($orderSplits) . ' Easy Split vendor(s).'
+            $auditNote
         );
 
         $pdo->prepare("DELETE FROM cart WHERE user_id = ?")->execute([$user['id']]);
@@ -983,7 +1007,18 @@ function cashfree_sandbox_simulate_qr_payment(PDO $pdo, string $merchantOrderId,
         throw new RuntimeException('Cashfree Simulate Payment failed: ' . $simRes['error']);
     }
 
-    return cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, $customerUserId);
+    // Cashfree Sandbox transitions simulated payment state asynchronously (~0.5-1.5s); poll briefly if still PENDING
+    $verifyRes = cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, $customerUserId);
+    if ($targetStatus !== 'PENDING' && ($verifyRes['status'] ?? '') === 'PENDING' && !(PHP_SAPI === 'cli' && isset($GLOBALS['__cashfree_test_http_transport']))) {
+        for ($try = 0; $try < 3; $try++) {
+            usleep(800000);
+            $verifyRes = cashfree_sandbox_verify_order_payment($pdo, $merchantOrderId, $customerUserId);
+            if (($verifyRes['status'] ?? '') !== 'PENDING') {
+                break;
+            }
+        }
+    }
+    return $verifyRes;
 }
 
 /**
