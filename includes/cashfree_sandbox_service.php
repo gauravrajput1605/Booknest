@@ -239,8 +239,51 @@ function cashfree_sandbox_ensure_vendor_row(PDO $pdo, int $authorId): array
 }
 
 /**
+ * Detect this PHP/XAMPP server's current public outbound IPv4/IPv6 address (never localhost/private LAN IPs).
+ * Used strictly for admin diagnostics when Cashfree reports IP-whitelisting rejections.
+ */
+function cashfree_sandbox_detect_outbound_ip(): ?string
+{
+    foreach (['https://api.ipify.org', 'https://ifconfig.me/ip'] as $probeUrl) {
+        $ch = curl_init($probeUrl);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($code === 200 && is_string($raw)) {
+            $ip = trim($raw);
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                return $ip;
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * Check whether a Cashfree API error is an IP-whitelisting rejection and extract the rejected IP.
+ */
+function cashfree_sandbox_is_ip_whitelist_error(string $message, ?string &$blockedIp = null): bool
+{
+    $blockedIp = null;
+    if (stripos($message, 'whitelist') === false) {
+        return false;
+    }
+    if (preg_match('/\b(\d{1,3}(?:\.\d{1,3}){3})\b/', $message, $m)) {
+        if (filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+            $blockedIp = $m[1];
+        }
+    }
+    return true;
+}
+
+/**
  * Onboard a BookNest author to Cashfree Easy Split Sandbox using official Cashfree test details.
- * Never sends real bank credentials in Sandbox.
+ * Checks GET /pg/easy-split/vendors/{vendor_id} first to prevent duplicate vendor creation.
+ * Never sends real bank credentials in Sandbox and never bypasses Cashfree IP whitelisting.
  */
 function cashfree_sandbox_onboard_vendor(PDO $pdo, int $authorId): array
 {
@@ -260,52 +303,73 @@ function cashfree_sandbox_onboard_vendor(PDO $pdo, int $authorId): array
     $vendorRow = cashfree_sandbox_ensure_vendor_row($pdo, $authorId);
     $vendorId = $vendorRow['cashfree_vendor_id'];
 
-    // Normalize 10-digit Indian phone required by Cashfree
-    $digits = preg_replace('/\D+/', '', (string)($author['phone'] ?? ''));
-    $phone = strlen($digits) >= 10 ? substr($digits, -10) : '9876543210';
+    // 1. Check existing vendor registration on Cashfree BEFORE creating (prevents duplicate vendors)
+    $existingRes = cashfree_sandbox_http_request('GET', '/easy-split/vendors/' . rawurlencode($vendorId));
+    $res = null;
+    $alreadyExists = false;
 
-    // Official Cashfree Easy Split Create Vendor payload using Sandbox-supported test details only
-    $payload = [
-        'vendor_id'        => $vendorId,
-        'status'           => 'ACTIVE',
-        'name'             => $author['pen_name'],
-        'email'            => $author['email'],
-        'phone'            => $phone,
-        'verify_account'   => true,
-        'dashboard_access' => false,
-        'schedule_option'  => 1,
-        'upi'              => [
-            'vpa'            => 'success@upi',
-            'account_holder' => $author['pen_name'],
-        ],
-        'kyc_details'      => [
-            'account_type'  => 'BUSINESS',
-            'business_type' => 'Education',
-            'uidai'         => '753624181019',
-            'gst'           => '11AAAAA1111A1Z0',
-            'cin'           => 'L00000Aa0000AaA000000',
-            'pan'           => 'BIAPA2934N',
-        ],
-    ];
+    if ($existingRes['ok']) {
+        $res = $existingRes;
+        $alreadyExists = true;
+    } elseif ($existingRes['http_code'] !== 404
+        && stripos($existingRes['error'], 'does not exist') === false
+        && stripos($existingRes['error'], 'not found') === false
+        && !empty($existingRes['error'])) {
+        // Stop immediately on auth / IP-whitelisting / network error instead of firing duplicate POSTs
+        $res = $existingRes;
+    } else {
+        // Vendor does not exist yet on Cashfree (404 / "vendor does not exist") -> create once with Sandbox test details
+        $digits = preg_replace('/\D+/', '', (string)($author['phone'] ?? ''));
+        $phone = strlen($digits) >= 10 ? substr($digits, -10) : '9876543210';
 
-    $res = cashfree_sandbox_http_request('POST', '/easy-split/vendors', $payload);
+        $payload = [
+            'vendor_id'        => $vendorId,
+            'status'           => 'ACTIVE',
+            'name'             => $author['pen_name'],
+            'email'            => $author['email'],
+            'phone'            => $phone,
+            'verify_account'   => true,
+            'dashboard_access' => false,
+            'schedule_option'  => 1,
+            'upi'              => [
+                'vpa'            => 'success@upi',
+                'account_holder' => $author['pen_name'],
+            ],
+            'kyc_details'      => [
+                'account_type'  => 'BUSINESS',
+                'business_type' => 'Education',
+                'uidai'         => '753624181019',
+                'gst'           => '11AAAAA1111A1Z0',
+                'cin'           => 'L00000Aa0000AaA000000',
+                'pan'           => 'BIAPA2934N',
+            ],
+        ];
 
-    // If vendor already exists in Cashfree Sandbox (HTTP 409), fetch live vendor details instead
-    if (!$res['ok'] && $res['http_code'] === 409) {
-        $res = cashfree_sandbox_http_request('GET', '/easy-split/vendors/' . rawurlencode($vendorId));
+        $res = cashfree_sandbox_http_request('POST', '/easy-split/vendors', $payload);
+
+        // Race-condition safety: if Cashfree reports 409 conflict, fetch the existing vendor record
+        if (!$res['ok'] && $res['http_code'] === 409) {
+            $res = cashfree_sandbox_http_request('GET', '/easy-split/vendors/' . rawurlencode($vendorId));
+            $alreadyExists = $res['ok'];
+        }
     }
 
     if (!$res['ok']) {
+        $blockedIp = null;
+        $isWhitelistErr = cashfree_sandbox_is_ip_whitelist_error($res['error'], $blockedIp);
         $pdo->prepare("
             UPDATE author_vendors
             SET onboarding_status = 'API_ERROR', last_api_response = ?
             WHERE id = ?
-        ")->execute([$res['error'] . ' | ' . $res['raw'], $vendorRow['id']]);
+        ")->execute([$res['error'] . ($res['raw'] !== '' ? ' | ' . $res['raw'] : ''), $vendorRow['id']]);
         return [
-            'ok'        => false,
-            'vendor_id' => $vendorId,
-            'status'    => 'API_ERROR',
-            'message'   => $res['error'],
+            'ok'                   => false,
+            'vendor_id'            => $vendorId,
+            'author_name'          => $author['pen_name'],
+            'status'               => 'API_ERROR',
+            'ip_whitelist_blocked' => $isWhitelistErr,
+            'blocked_ip'           => $blockedIp,
+            'message'              => $res['error'],
         ];
     }
 
@@ -324,12 +388,61 @@ function cashfree_sandbox_onboard_vendor(PDO $pdo, int $authorId): array
         $vendorRow['id'],
     ]);
 
+    $actionWord = $alreadyExists ? 'already registered and verified' : 'registered and activated';
     return [
-        'ok'        => true,
-        'vendor_id' => $vendorId,
-        'status'    => $cfStatus,
-        'message'   => 'Vendor ' . $vendorId . ' synced with Cashfree Sandbox (Status: ' . $cfStatus . ').',
-        'data'      => $res['data'],
+        'ok'             => true,
+        'vendor_id'      => $vendorId,
+        'author_name'    => $author['pen_name'],
+        'status'         => $cfStatus,
+        'already_exists' => $alreadyExists,
+        'message'        => 'Vendor ' . $vendorId . ' ' . $actionWord . ' in Cashfree Sandbox (Status: ' . $cfStatus . ').',
+        'data'           => $res['data'],
+    ];
+}
+
+/**
+ * Safely check & retry onboarding for all BookNest authors (BN_AUTHOR_001..003),
+ * reporting individual success or failure per author without creating duplicate vendors.
+ */
+function cashfree_sandbox_retry_all_vendors(PDO $pdo): array
+{
+    $authors = $pdo->query("SELECT id FROM authors ORDER BY id ASC")->fetchAll();
+    foreach ($authors as $a) {
+        cashfree_sandbox_ensure_vendor_row($pdo, (int)$a['id']);
+    }
+
+    $rows = $pdo->query("
+        SELECT av.author_id, av.cashfree_vendor_id
+        FROM author_vendors av
+        ORDER BY av.cashfree_vendor_id ASC
+    ")->fetchAll();
+
+    $results = [];
+    $succeeded = 0;
+    $failed = 0;
+    $blockedIps = [];
+
+    foreach ($rows as $row) {
+        $res = cashfree_sandbox_onboard_vendor($pdo, (int)$row['author_id']);
+        $results[] = $res;
+        if (!empty($res['ok'])) {
+            $succeeded++;
+        } else {
+            $failed++;
+            if (!empty($res['blocked_ip'])) {
+                $blockedIps[$res['blocked_ip']] = true;
+            }
+        }
+    }
+
+    return [
+        'ok'                   => ($failed === 0 && $succeeded > 0),
+        'total'                => count($results),
+        'succeeded'            => $succeeded,
+        'failed'               => $failed,
+        'ip_whitelist_blocked' => count($blockedIps) > 0,
+        'blocked_ips'          => array_keys($blockedIps),
+        'results'              => $results,
     ];
 }
 

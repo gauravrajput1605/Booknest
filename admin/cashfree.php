@@ -24,6 +24,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $authorId = (int)($_POST['author_id'] ?? 0);
             $res = cashfree_sandbox_onboard_vendor($pdo, $authorId);
             set_flash($res['ok'] ? 'success' : 'danger', $res['message']);
+        } elseif ($action === 'retry_all_vendors') {
+            $batch = cashfree_sandbox_retry_all_vendors($pdo);
+            $lines = [];
+            foreach ($batch['results'] as $r) {
+                $tag = !empty($r['ok']) ? ('SUCCESS [' . $r['status'] . ']') : ('FAILED [' . $r['message'] . ']');
+                $lines[] = $r['vendor_id'] . ' (' . $r['author_name'] . '): ' . $tag;
+            }
+            $summary = 'Vendor Retry Summary (' . $batch['succeeded'] . '/' . $batch['total'] . ' Active) — ' . implode(' | ', $lines);
+            set_flash($batch['ok'] ? 'success' : ($batch['succeeded'] > 0 ? 'warning' : 'danger'), $summary);
         } elseif ($action === 'sync_vendor') {
             $authorId = (int)($_POST['author_id'] ?? 0);
             $res = cashfree_sandbox_sync_vendor($pdo, $authorId);
@@ -80,6 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $isConfigured = cashfree_sandbox_is_configured();
 $esConfig = cashfree_sandbox_get_cached_easy_split_status($pdo);
+$serverOutboundIp = cashfree_sandbox_detect_outbound_ip();
 
 $vendors = $pdo->query("
     SELECT av.*, a.pen_name, u.email
@@ -247,10 +257,38 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 
 <!-- Author Vendor Onboarding -->
 <div class="bn-table-wrap mb-4">
-    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <h2 class="h6 fw-semibold mb-0">Cashfree Easy Split Author Vendors (Sandbox Test Details Only)</h2>
-        <span class="small text-muted"><code>POST /pg/easy-split/vendors</code></span>
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="h6 fw-semibold mb-0">Cashfree Easy Split Author Vendors (Sandbox Test Details Only)</h2>
+            <div class="small text-muted">
+                Checks existing registration (<code>GET /pg/easy-split/vendors/{id}</code>) before creating (<code>POST /pg/easy-split/vendors</code>).
+                <?php if ($serverOutboundIp !== null): ?>
+                    &bull; Server Public Outbound IP: <code><?= e($serverOutboundIp) ?></code>
+                <?php endif; ?>
+            </div>
+        </div>
+        <form method="POST" action="<?= e(url('admin/cashfree.php')) ?>">
+            <?= csrf_field() ?>
+            <button type="submit" name="action" value="retry_all_vendors" class="btn btn-primary btn-sm">
+                <i class="bi bi-arrow-repeat me-1"></i>Verify &amp; Retry All Authors (BN_AUTHOR_001–003)
+            </button>
+        </form>
     </div>
+    <?php
+        $hasWhitelistErr = false;
+        foreach ($vendors as $vr) {
+            if ($vr['onboarding_status'] === 'API_ERROR' && stripos((string)$vr['last_api_response'], 'whitelist') !== false) {
+                $hasWhitelistErr = true;
+                break;
+            }
+        }
+    ?>
+    <?php if ($hasWhitelistErr): ?>
+        <div class="alert alert-danger small m-3 mb-0">
+            <strong>Cashfree IP Whitelisting Required:</strong> Cashfree rejected vendor requests from your outbound IP<?= $serverOutboundIp ? ' (current: <code>' . e($serverOutboundIp) . '</code>)' : '' ?>.
+            Open <strong>Cashfree Merchant Dashboard &rarr; Test / Sandbox &rarr; Developers &rarr; IP Whitelist</strong> and either whitelist your static public IP (never <code>localhost</code> / <code>127.0.0.1</code>) or disable Sandbox IP whitelisting on rotating ISP IPs, then click <strong>Verify &amp; Retry All Authors</strong>.
+        </div>
+    <?php endif; ?>
     <div class="table-responsive">
         <table class="table align-middle">
             <thead>
@@ -277,6 +315,10 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                             <span class="badge bg-<?= $v['onboarding_status'] === 'ACTIVE' ? 'success' : ($v['onboarding_status'] === 'API_ERROR' ? 'danger' : 'warning') ?>">
                                 <?= e($v['onboarding_status']) ?>
                             </span>
+                            <?php if ($v['onboarding_status'] === 'API_ERROR' && !empty($v['last_api_response'])): ?>
+                                <?php $shortErr = trim(explode('|', (string)$v['last_api_response'], 2)[0]); ?>
+                                <div class="small text-danger mt-1" style="max-width:260px; white-space:normal;"><?= e($shortErr) ?></div>
+                            <?php endif; ?>
                         </td>
                         <td class="small"><code>success@upi</code> (Sandbox Test)</td>
                         <td class="small text-muted"><?= e(date('d M Y', strtotime($v['created_at']))) ?></td>
