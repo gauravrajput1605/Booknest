@@ -72,7 +72,7 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
             <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2 bn-nav-actions">
                 <?php if (!$currentUser || $currentUser['role'] === 'customer'): ?>
                     <a href="<?= e(url('customer/cart.php')) ?>" class="btn btn-outline-primary btn-sm">
-                        <i class="bi bi-cart3 me-1"></i>Cart <span class="badge bg-primary ms-1"><?= $cartCount ?></span>
+                        <i class="bi bi-cart3 me-1"></i>Cart <span class="badge bg-primary ms-1" data-bn-cart-badge data-cart-count-url="<?= e(url('cart_action.php?action=count')) ?>"><?= $cartCount ?></span>
                     </a>
                 <?php endif; ?>
 

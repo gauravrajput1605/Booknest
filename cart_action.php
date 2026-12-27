@@ -1,6 +1,15 @@
 <?php
 require_once __DIR__ . '/includes/init.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'count') {
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    $u = current_user();
+    $cnt = ($u && $u['role'] === 'customer') ? get_cart_count(get_db(), (int)$u['id']) : 0;
+    echo json_encode(['count' => $cnt]);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect(url('books.php'));
 }

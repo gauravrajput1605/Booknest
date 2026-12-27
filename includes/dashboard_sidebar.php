@@ -161,7 +161,9 @@ if ($role === 'customer') {
                                     <i class="bi <?= e($item['icon']) ?> me-2"></i>
                                     <span class="text-truncate"><?= e($item['label']) ?></span>
                                 </span>
-                                <?php if (!empty($item['badge']) && (int)$item['badge'] > 0): ?>
+                                <?php if ($item['key'] === 'cart'): ?>
+                                    <span class="bn-sidebar-badge<?= (int)($item['badge'] ?? 0) <= 0 ? ' d-none' : '' ?>" data-bn-cart-badge data-cart-count-url="<?= e(url('cart_action.php?action=count')) ?>"><?= (int)($item['badge'] ?? 0) ?></span>
+                                <?php elseif (!empty($item['badge']) && (int)$item['badge'] > 0): ?>
                                     <span class="bn-sidebar-badge"><?= (int)$item['badge'] ?></span>
                                 <?php endif; ?>
                             </a>

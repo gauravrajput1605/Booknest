@@ -32,6 +32,12 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// Prevent browsers (Chrome bfcache) from displaying stale cart counts or logged-in pages on Back navigation
+if (PHP_SAPI !== 'cli' && !headers_sent() && !empty($_SESSION['user_id'])) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+}
+
 // One-time initialization of seeded demo user passwords using PHP's native password_hash().
 initialize_demo_passwords();
 

@@ -330,3 +330,25 @@ document.addEventListener('DOMContentLoaded', function () {
     updatePayoutCalc();
   }
 });
+
+// Keep navbar/sidebar cart count accurate even when navigating back/forward via browser cache (bfcache)
+window.addEventListener('pageshow', function (event) {
+  const badges = document.querySelectorAll('[data-bn-cart-badge]');
+  if (event.persisted && badges.length > 0) {
+    const countUrl = badges[0].getAttribute('data-cart-count-url');
+    if (countUrl && typeof fetch === 'function') {
+      fetch(countUrl, { cache: 'no-store', credentials: 'same-origin' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || typeof data.count !== 'number') return;
+          badges.forEach(function (el) {
+            el.textContent = String(data.count);
+            if (el.classList.contains('bn-sidebar-badge')) {
+              el.classList.toggle('d-none', data.count <= 0);
+            }
+          });
+        })
+        .catch(function () {});
+    }
+  }
+});
