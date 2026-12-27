@@ -63,7 +63,7 @@ if ($role === 'customer') {
         ['key' => 'submit_book',  'label' => 'Submit New Book', 'icon' => 'bi-plus-square', 'href' => url('author/submit_book.php')],
         ['key' => 'books',        'label' => 'My Books & Prices', 'icon' => 'bi-journal-bookmark', 'href' => url('author/books.php')],
         ['key' => 'sales',        'label' => 'Sales History', 'icon' => 'bi-graph-up', 'href' => url('author/sales.php')],
-        ['key' => 'profile',      'label' => 'Author Profile & Payout', 'icon' => 'bi-person-badge', 'href' => url('author/profile.php')],
+        ['key' => 'profile',      'label' => 'Author Profile & Bank', 'icon' => 'bi-person-badge', 'href' => url('author/profile.php')],
     ];
 } elseif ($role === 'admin') {
     sync_expired_subscriptions($pdo);

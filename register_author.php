@@ -13,7 +13,7 @@ $old = [
     'email'         => '',
     'phone'         => '',
     'qualification' => '',
-    'upi_id'        => '',
+    'bank_details'  => '',
     'bio'           => '',
 ];
 
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $userId = (int)$pdo->lastInsertId();
 
                 $authorStmt = $pdo->prepare("
-                    INSERT INTO authors (user_id, pen_name, bio, qualification, upi_id, verified)
+                    INSERT INTO authors (user_id, pen_name, bio, qualification, bank_details, verified)
                     VALUES (?, ?, ?, ?, ?, 0)
                 ");
                 $authorStmt->execute([
@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $old['pen_name'],
                     $old['bio'] ?: null,
                     $old['qualification'] ?: null,
-                    $old['upi_id'] ?: null,
+                    $old['bank_details'] ?: null,
                 ]);
 
                 $pdo->commit();
@@ -142,8 +142,8 @@ require_once __DIR__ . '/includes/navbar.php';
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Your UPI ID (Optional)</label>
-                                <input type="text" name="upi_id" class="form-control" placeholder="For direct book sales (0% commission)" value="<?= e($old['upi_id']) ?>">
+                                <label class="form-label small fw-semibold">Bank Account Details (Optional)</label>
+                                <input type="text" name="bank_details" class="form-control" placeholder="e.g., SBI - A/C 12345678901 - IFSC SBIN0000123" value="<?= e($old['bank_details']) ?>">
                             </div>
 
                             <div class="col-12">

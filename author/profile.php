@@ -19,7 +19,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = trim((string)($_POST['phone'] ?? ''));
     $qualification = trim((string)($_POST['qualification'] ?? ''));
     $website = trim((string)($_POST['website'] ?? ''));
-    $upiId = trim((string)($_POST['upi_id'] ?? ''));
     $bankDetails = trim((string)($_POST['bank_details'] ?? ''));
     $bio = trim((string)($_POST['bio'] ?? ''));
 
@@ -33,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $aStmt = $pdo->prepare("
                 UPDATE authors
-                SET pen_name = ?, bio = ?, qualification = ?, website = ?, upi_id = ?, bank_details = ?
+                SET pen_name = ?, bio = ?, qualification = ?, website = ?, bank_details = ?
                 WHERE id = ?
             ");
             $aStmt->execute([
@@ -41,14 +40,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $bio ?: null,
                 $qualification ?: null,
                 $website ?: null,
-                $upiId ?: null,
                 $bankDetails ?: null,
                 $author['id'],
             ]);
 
             $pdo->commit();
             $_SESSION['user_name'] = $name;
-            set_flash('success', 'Author profile & payout details updated successfully.');
+            set_flash('success', 'Author profile & bank details updated successfully.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -59,14 +57,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('author/profile.php'));
 }
 
-$pageTitle = 'Author Profile & Payout Details - ' . APP_NAME;
+$pageTitle = 'Author Profile & Bank Details - ' . APP_NAME;
 $activeMenu = 'profile';
 require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 ?>
 
 <div class="mb-4">
-    <h1 class="h4 fw-bold mb-0">Author Profile &amp; Payout Details</h1>
-    <p class="small text-muted mb-0">BookNest takes 0% commission. Keep your author bio, UPI ID, and bank details up to date.</p>
+    <h1 class="h4 fw-bold mb-0">Author Profile &amp; Bank Details</h1>
 </div>
 
 <div class="row g-4">
@@ -101,15 +98,11 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     </div>
 
                     <div class="col-12 pt-2 border-top">
-                        <h2 class="h6 fw-semibold mb-2">Direct Customer Payment Details (0% Commission)</h2>
+                        <h2 class="h6 fw-semibold mb-2">Bank Account Details</h2>
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-semibold">Your UPI ID (for Direct Customer / Settlement Reference)</label>
-                        <input type="text" name="upi_id" class="form-control" placeholder="e.g., yourname@upi" value="<?= e($author['upi_id'] ?? '') ?>">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label small fw-semibold">Your Bank Account Details (for IMPS / NEFT / NetBanking)</label>
+                        <label class="form-label small fw-semibold">Your Bank Account Details</label>
                         <input type="text" name="bank_details" class="form-control" placeholder="e.g., SBI - A/C 12345678901 - IFSC SBIN0000123" value="<?= e($author['bank_details'] ?? '') ?>">
                     </div>
                     <div class="col-12">
@@ -122,7 +115,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <span class="small text-muted">
                         Account Verification: <strong><?= (int)$author['verified'] === 1 ? 'Verified Author' : 'Verification Pending' ?></strong>
                     </span>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile &amp; Payout Details</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile &amp; Bank Details</button>
                 </div>
             </form>
         </div>
@@ -130,10 +123,9 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 
     <div class="col-lg-4">
         <div class="bn-form-box">
-            <h2 class="h6 fw-semibold mb-2">Payout &amp; Account Summary</h2>
-            <p class="small text-muted mb-3">BookNest charges <strong>0% sales commission</strong>. Book earnings from Demo Checkout are allocated automatically to your Author Ledger.</p>
+            <h2 class="h6 fw-semibold mb-2">Account &amp; Bank Summary</h2>
+            <p class="small text-muted mb-3">Book earnings in Demo Mode are allocated directly to your Author account ledger.</p>
             <div class="small mb-2"><strong>Pen Name:</strong> <?= e($author['pen_name']) ?></div>
-            <div class="small mb-2"><strong>UPI ID:</strong> <code><?= e($author['upi_id'] ?: 'Not set') ?></code></div>
             <div class="small mb-3"><strong>Bank Details:</strong> <span class="text-muted"><?= e($author['bank_details'] ?: 'Not set') ?></span></div>
             <a href="<?= e(url('author/dashboard.php#demoEarningsSection')) ?>" class="btn btn-outline-primary btn-sm w-100">
                 <i class="bi bi-wallet2 me-1"></i>View Demo Earnings &amp; Withdrawals
