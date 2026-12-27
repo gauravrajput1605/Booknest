@@ -1,0 +1,44 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">My Profile</h1>
+    <p class="small text-muted mb-0">Manage your contact details, default delivery address, and password.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="bn-form-box">
+            <h2 class="h6 fw-semibold mb-3">Personal &amp; Delivery Information</h2>
+            <form method="POST" action="/customer/profile.php">
+                <%- csrfField() %>
+                <input type="hidden" name="update_profile" value="1">
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Full Name *</label><input type="text" name="name" class="form-control" value="<%= user.name %>" required></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Email Address</label><input type="email" class="form-control" value="<%= user.email %>" disabled></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Phone</label><input type="text" name="phone" class="form-control" value="<%= user.phone || '' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Pincode</label><input type="text" name="pincode" class="form-control" value="<%= user.pincode || '' %>"></div>
+                    <div class="col-12"><label class="form-label small fw-semibold">Address</label><input type="text" name="address" class="form-control" value="<%= user.address || '' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">City</label><input type="text" name="city" class="form-control" value="<%= user.city || '' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">State</label><input type="text" name="state" class="form-control" value="<%= user.state || '' %>"></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm mt-3">Save Changes</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="bn-form-box">
+            <h2 class="h6 fw-semibold mb-3">Change Password</h2>
+            <form method="POST" action="/customer/profile.php">
+                <%- csrfField() %>
+                <input type="hidden" name="change_password" value="1">
+                <div class="mb-3"><label class="form-label small fw-semibold">Current Password</label><input type="password" name="current_password" class="form-control" required></div>
+                <div class="mb-3"><label class="form-label small fw-semibold">New Password</label><input type="password" name="new_password" class="form-control" minlength="6" required></div>
+                <div class="mb-3"><label class="form-label small fw-semibold">Confirm New Password</label><input type="password" name="confirm_password" class="form-control" minlength="6" required></div>
+                <button type="submit" class="btn btn-outline-primary btn-sm">Update Password</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

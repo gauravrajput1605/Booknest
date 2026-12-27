@@ -1,0 +1,94 @@
+<%
+const dashRole = (user && user.role) || 'customer';
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= pageTitle %></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('bn_theme') === 'dark' ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-bn-theme', t);
+                document.documentElement.setAttribute('data-bs-theme', t);
+            } catch (e) {}
+        })();
+    </script>
+    <link href="/assets/css/style.css?v=<%= cssVer %>" rel="stylesheet">
+</head>
+<body class="bn-dashboard-body">
+
+<header class="navbar bg-white border-bottom sticky-top bn-navbar">
+    <div class="container-fluid px-3 px-lg-4">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#dashboardSidebar" aria-controls="dashboardSidebar">
+                <i class="bi bi-list"></i>
+            </button>
+            <a class="navbar-brand d-flex align-items-center gap-2 fw-bold mb-0" href="/index.php">
+                <span class="bn-logo-mark"><i class="bi bi-book-half"></i></span>
+                <span>BookNest</span>
+            </a>
+            <span class="bn-format-pill ms-1 d-none d-sm-inline"><%= dashRole.charAt(0).toUpperCase() + dashRole.slice(1) %> Panel</span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" id="bnThemeToggle" class="btn btn-outline-secondary btn-sm bn-theme-toggle" title="Switch to Dark Mode" aria-label="Toggle dark mode">
+                <i class="bi bi-moon-stars" id="bnThemeIcon"></i>
+            </button>
+            <a href="/index.php" class="btn btn-outline-primary btn-sm d-none d-md-inline-block">
+                <i class="bi bi-shop me-1"></i>Storefront
+            </a>
+            <span class="small text-muted d-none d-md-inline me-1">Hi, <%= user.name %></span>
+            <a href="/logout.php" class="btn btn-outline-secondary btn-sm">Logout</a>
+        </div>
+    </div>
+</header>
+
+<div class="container-fluid">
+    <div class="row">
+        <aside class="col-lg-2 col-md-3 p-0 bn-sidebar-col">
+            <div class="offcanvas-lg offcanvas-start bn-sidebar" tabindex="-1" id="dashboardSidebar" aria-labelledby="dashboardSidebarLabel">
+                <div class="offcanvas-header border-bottom d-lg-none">
+                    <h6 class="offcanvas-title fw-semibold" id="dashboardSidebarLabel"><%= dashRole.charAt(0).toUpperCase() + dashRole.slice(1) %> Menu</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#dashboardSidebar" aria-label="Close"></button>
+                </div>
+                <div class="offcanvas-body flex-column p-3">
+                    <div class="bn-sidebar-user">
+                        <div class="fw-semibold small text-navy text-truncate"><%= user.name %></div>
+                        <div class="text-muted text-truncate" style="font-size: 0.77rem;"><%= user.email %></div>
+                    </div>
+                    <nav class="nav flex-column gap-1 w-100">
+                        <% menus.forEach(function (item) { %>
+                            <a href="<%= item.href %>" class="nav-link bn-sidebar-link <%= activeMenu === item.key ? 'active' : '' %>">
+                                <span class="bn-sidebar-link-main">
+                                    <i class="bi <%= item.icon %> me-2"></i>
+                                    <span class="text-truncate"><%= item.label %></span>
+                                </span>
+                                <% if (item.key === 'cart') { %>
+                                    <span class="bn-sidebar-badge<%= Number(item.badge || 0) <= 0 ? ' d-none' : '' %>" data-bn-cart-badge data-cart-count-url="/cart_action.php?action=count"><%= Number(item.badge || 0) %></span>
+                                <% } else if (Number(item.badge || 0) > 0) { %>
+                                    <span class="bn-sidebar-badge"><%= Number(item.badge) %></span>
+                                <% } %>
+                            </a>
+                        <% }); %>
+                    </nav>
+                </div>
+            </div>
+        </aside>
+
+        <main class="col-lg-10 bn-main-col px-3 px-md-4 py-4">
+            <% const flashes = consumeFlashes(); if (flashes.length) { %>
+                <% flashes.forEach(function (flash) { %>
+                    <div class="alert alert-<%= ['success','danger','warning','info','primary','secondary'].includes(flash.type) ? flash.type : 'info' %> alert-dismissible fade show" role="alert">
+                        <%= flash.message %>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                <% }); %>
+            <% } %>

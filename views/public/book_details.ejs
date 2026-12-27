@@ -1,0 +1,187 @@
+<%- include('../partials/navbar') %>
+
+<section class="py-4 border-bottom bg-subtle-blue">
+    <div class="container">
+        <nav aria-label="breadcrumb" class="small">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="/index.php">Home</a></li>
+                <li class="breadcrumb-item"><a href="/books.php">Browse Books</a></li>
+                <li class="breadcrumb-item"><a href="/books.php?category=<%= Number(book.category_id) %>"><%= book.category_name %></a></li>
+                <li class="breadcrumb-item active" aria-current="page"><%= book.title %></li>
+            </ol>
+        </nav>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4 align-items-start">
+            <div class="col-md-4 text-center">
+                <div class="bn-book-stage">
+                    <img src="<%= coverUrl(book.cover_image) %>" alt="<%= book.title %>" class="bn-book-cover-lg">
+                </div>
+            </div>
+
+            <div class="col-md-8">
+                <span class="bn-format-pill mb-2"><%= book.category_name %></span>
+                <h1 class="h2 fw-bold mb-1"><%= book.title %></h1>
+                <p class="text-muted mb-2">
+                    By <strong><%= book.pen_name %></strong>
+                    <% if (Number(book.author_verified) === 1) { %>
+                        <span class="badge bg-baby-blue text-navy border ms-1"><i class="bi bi-patch-check me-1"></i>Verified Author</span>
+                    <% } %>
+                </p>
+
+                <% if (reviews.length) { %>
+                    <div class="small mb-3">
+                        <span class="bn-star-color me-1">
+                            <% for (let i = 1; i <= 5; i++) { %>
+                                <i class="bi <%= i <= Math.round(avgRating) ? 'bi-star-fill' : 'bi-star' %>"></i>
+                            <% } %>
+                        </span>
+                        <strong><%= avgRating.toFixed(1) %></strong>
+                        <span class="text-muted">(<%= reviews.length %> <%= reviews.length === 1 ? 'review' : 'reviews' %>)</span>
+                    </div>
+                <% } %>
+
+                <p class="mb-4" style="white-space: pre-line;"><%= book.description %></p>
+
+                <div class="row g-2 small text-muted mb-4">
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">ISBN</strong><div class="mt-1"><%= book.isbn || 'N/A' %></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Language</strong><div class="mt-1"><%= book.language %></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Pages</strong><div class="mt-1"><%= book.pages ? Number(book.pages) : 'N/A' %></div></div></div>
+                    <div class="col-6 col-sm-3"><div class="bn-meta-tile"><strong class="text-navy">Published</strong><div class="mt-1"><%= book.publication_year ? Number(book.publication_year) : currentYear %></div></div></div>
+                </div>
+
+                <% if (purchasedEbookOrderId > 0 && book.ebook_file) { %>
+                    <div class="alert alert-success d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                        <div><i class="bi bi-check-circle me-1"></i> You own the eBook edition of this book.</div>
+                        <a href="/download_ebook.php?book_id=<%= Number(book.id) %>&order_id=<%= purchasedEbookOrderId %>" class="btn btn-success btn-sm">
+                            <i class="bi bi-download me-1"></i>Download PDF
+                        </a>
+                    </div>
+                <% } %>
+
+                <% const formatKeys = Object.keys(formats); %>
+                <% if (formatKeys.length) { %>
+                    <form method="POST" action="/cart_action.php" class="bn-form-box p-3">
+                        <%- csrfField() %>
+                        <input type="hidden" name="action" value="add">
+                        <input type="hidden" name="book_id" value="<%= Number(book.id) %>">
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold">Select Format</span>
+                            <span id="selectedFormatPrice" class="fs-5 fw-bold text-navy"><%= formatPrice(formats[formatKeys[0]]) %></span>
+                        </div>
+
+                        <div class="row g-2">
+                            <% formatKeys.forEach(function (fmtKey, idx) { const fmtPrice = formats[fmtKey]; %>
+                                <div class="col-sm-6">
+                                    <label class="bn-format-option d-block w-100 <%= idx === 0 ? 'selected' : '' %>">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <input type="radio" name="format_type" value="<%= fmtKey %>"
+                                                       data-price="<%= formatPrice(fmtPrice) %>" data-stock="<%= Number(book.stock_quantity) %>"
+                                                       class="form-check-input me-2" <%= idx === 0 ? 'checked' : '' %>>
+                                                <span class="fw-semibold"><%= fmtKey === 'ebook' ? 'eBook (PDF)' : 'Physical Book' %></span>
+                                            </div>
+                                            <span class="fw-bold"><%= formatPrice(fmtPrice) %></span>
+                                        </div>
+                                        <div class="small text-muted ps-4 mt-1">
+                                            <%= fmtKey === 'ebook' ? 'Instant download' : (Number(book.stock_quantity) > 0 ? 'Paperback delivery' : 'Out of stock') %>
+                                        </div>
+                                    </label>
+                                </div>
+                            <% }); %>
+                        </div>
+
+                        <div id="selectedFormatStock" class="small text-muted mt-2"></div>
+
+                        <div class="d-flex flex-wrap align-items-end gap-3 mt-3">
+                            <div id="physicalQtyGroup" class="d-none" style="width: 110px;">
+                                <label for="bookQuantityInput" class="form-label small mb-1">Quantity</label>
+                                <input type="number" id="bookQuantityInput" name="quantity" value="1" min="1" max="<%= Math.max(1, Number(book.stock_quantity)) %>" class="form-control">
+                            </div>
+
+                            <% if (currentUser && currentUser.role !== 'customer') { %>
+                                <div class="small text-muted">Log in with a Customer account to purchase books.</div>
+                            <% } else { %>
+                                <button type="submit" id="addToCartBtn" class="btn btn-primary px-4">
+                                    <i class="bi bi-cart-plus me-2"></i>Add to Cart
+                                </button>
+                            <% } %>
+                        </div>
+                    </form>
+                <% } else { %>
+                    <div class="alert alert-warning">No purchase formats are currently enabled for this book.</div>
+                <% } %>
+
+                <div class="mt-4 pt-3 border-top">
+                    <h2 class="h5 fw-semibold mb-1">About the Author: <%= book.pen_name %></h2>
+                    <% if (book.author_qualification) { %>
+                        <div class="small text-muted mb-2"><%= book.author_qualification %></div>
+                    <% } %>
+                    <p class="small text-muted mb-0"><%= book.author_bio || 'Independent author publishing with BookNest.' %></p>
+                </div>
+            </div>
+        </div>
+
+        <div id="reviews" class="mt-5 pt-4 border-top">
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <h2 class="h5 fw-semibold mb-3">Reader Reviews (<%= reviews.length %>)</h2>
+                    <% if (reviews.length) { %>
+                        <% reviews.forEach(function (rev) { %>
+                            <div class="border-bottom pb-3 mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <strong><%= rev.reviewer_name %></strong>
+                                    <span class="small text-muted"><%= formatDate(rev.created_at) %></span>
+                                </div>
+                                <div class="bn-star-color small mb-1">
+                                    <% for (let i = 1; i <= 5; i++) { %>
+                                        <i class="bi <%= i <= Number(rev.rating) ? 'bi-star-fill' : 'bi-star' %>"></i>
+                                    <% } %>
+                                </div>
+                                <p class="small mb-0" style="white-space: pre-line;"><%= rev.comment %></p>
+                            </div>
+                        <% }); %>
+                    <% } else { %>
+                        <p class="text-muted small">No reviews yet. Be the first reader to share your feedback.</p>
+                    <% } %>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="bn-form-box">
+                        <h3 class="h6 fw-semibold mb-3">Write a Review</h3>
+                        <% if (currentUser) { %>
+                            <form method="POST" action="/book_details.php?id=<%= Number(book.id) %>">
+                                <%- csrfField() %>
+                                <input type="hidden" name="submit_review" value="1">
+                                <div class="mb-3">
+                                    <label for="ratingSelect" class="form-label small fw-semibold">Rating</label>
+                                    <select id="ratingSelect" name="rating" class="form-select" required>
+                                        <option value="5">5 - Excellent</option>
+                                        <option value="4">4 - Very Good</option>
+                                        <option value="3">3 - Good</option>
+                                        <option value="2">2 - Fair</option>
+                                        <option value="1">1 - Needs Improvement</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="reviewComment" class="form-label small fw-semibold">Your Review</label>
+                                    <textarea id="reviewComment" name="comment" rows="3" class="form-control" placeholder="Share what you liked about this book..." required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm">Submit Review</button>
+                            </form>
+                        <% } else { %>
+                            <p class="small text-muted mb-2">Please log in to leave a review.</p>
+                            <a href="/login.php?redirect=<%= encodeURIComponent('/book_details.php?id=' + book.id) %>" class="btn btn-outline-primary btn-sm">Login to Review</a>
+                        <% } %>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<%- include('../partials/footer') %>

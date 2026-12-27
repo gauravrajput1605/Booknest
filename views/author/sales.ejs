@@ -1,0 +1,42 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Direct Book Sales History</h1>
+    <p class="small text-muted mb-0">BookNest charges <strong>0% sales commission</strong>. You keep 100% of your book sales revenue.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Copies Sold (Verified)</div><div class="bn-stat-value"><%= Number(summary.total_units) %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">eBook Sales (100% Yours)</div><div class="bn-stat-value"><%= formatPrice(summary.ebook_sales) %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Physical Sales (100% Yours)</div><div class="bn-stat-value"><%= formatPrice(summary.physical_sales) %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Verified Revenue</div><div class="bn-stat-value"><%= formatPrice(summary.total_sales) %></div></div></div>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Order-by-Order Sales Breakdown</h2></div>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Order #</th><th>Date</th><th>Book</th><th>Format</th><th>Qty</th><th>Amount (100% Author)</th><th>Payment</th><th>Order Status</th></tr></thead>
+            <tbody>
+                <% if (salesHistory.length) { %>
+                    <% salesHistory.forEach(function (row) { %>
+                        <tr>
+                            <td class="small fw-semibold"><%= row.order_number %></td>
+                            <td class="small text-muted"><%= formatDate(row.order_date) %></td>
+                            <td class="fw-semibold"><%= row.book_title %></td>
+                            <td><span class="bn-format-pill"><%= formatBadgeLabel(row.format_type) %></span></td>
+                            <td><%= Number(row.quantity) %></td>
+                            <td class="fw-semibold text-success"><%= formatPrice(row.subtotal) %></td>
+                            <td class="small"><span class="badge bg-<%= statusBadgeClass(row.verification_status || row.payment_status) %>"><%= statusLabel(row.verification_status || row.payment_status) %></span></td>
+                            <td class="small"><span class="badge bg-<%= statusBadgeClass(row.order_status) %>"><%= statusLabel(row.order_status) %></span></td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="8" class="text-center text-muted py-4">No sales recorded yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

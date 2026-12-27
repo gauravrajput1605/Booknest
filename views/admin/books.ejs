@@ -1,0 +1,55 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Manage Published Books, Prices &amp; Stock</h1>
+    <p class="small text-muted mb-0">Adjust eBook and physical book prices, update inventory stock, and feature books on the homepage.</p>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Book</th><th>eBook (<%= CURRENCY_SYMBOL %>)</th><th>Physical (<%= CURRENCY_SYMBOL %>)</th><th>Stock</th><th>Status</th><th>Featured</th><th>Save</th></tr></thead>
+            <tbody>
+                <% books.forEach(function (bk) { const fid = 'bkform_' + Number(bk.id); %>
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="<%= coverUrl(bk.cover_image) %>" alt="" class="bn-thumb-sm">
+                                <div>
+                                    <div class="fw-semibold"><%= bk.title %></div>
+                                    <div class="small text-muted">by <%= bk.author_name %> &bull; <%= bk.category_name %></div>
+                                </div>
+                            </div>
+                            <form id="<%= fid %>" method="POST" action="/admin/books.php" class="d-none">
+                                <%- csrfField() %>
+                                <input type="hidden" name="book_id" value="<%= Number(bk.id) %>">
+                            </form>
+                        </td>
+                        <td style="width: 115px;">
+                            <% if (bk.ebook_price !== null) { %>
+                                <input form="<%= fid %>" type="number" step="0.01" min="1" name="ebook_price" class="form-control form-control-sm" value="<%= bk.ebook_price %>">
+                            <% } else { %><span class="small text-muted">N/A</span><% } %>
+                        </td>
+                        <td style="width: 115px;">
+                            <% if (bk.physical_price !== null) { %>
+                                <input form="<%= fid %>" type="number" step="0.01" min="1" name="physical_price" class="form-control form-control-sm" value="<%= bk.physical_price %>">
+                            <% } else { %><span class="small text-muted">N/A</span><% } %>
+                        </td>
+                        <td style="width: 90px;"><input form="<%= fid %>" type="number" min="0" name="stock_quantity" class="form-control form-control-sm" value="<%= Number(bk.stock_quantity) %>"></td>
+                        <td style="width: 130px;">
+                            <select form="<%= fid %>" name="status" class="form-select form-select-sm">
+                                <% ['approved', 'pending', 'rejected', 'archived'].forEach(function (st) { %>
+                                    <option value="<%= st %>" <%= bk.status === st ? 'selected' : '' %>><%= statusLabel(st) %></option>
+                                <% }); %>
+                            </select>
+                        </td>
+                        <td class="text-center"><input form="<%= fid %>" type="checkbox" name="is_featured" value="1" class="form-check-input" <%= Number(bk.is_featured) === 1 ? 'checked' : '' %>></td>
+                        <td><button form="<%= fid %>" type="submit" class="btn btn-primary btn-sm">Update</button></td>
+                    </tr>
+                <% }); %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

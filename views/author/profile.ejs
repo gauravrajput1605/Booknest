@@ -1,0 +1,40 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4"><h1 class="h4 fw-bold mb-0">Author Profile &amp; Bank Details</h1></div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="bn-form-box">
+            <form method="POST" action="/author/profile.php">
+                <%- csrfField() %>
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Account Name *</label><input type="text" name="name" class="form-control" value="<%= user.name %>" required></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Author / Pen Name *</label><input type="text" name="pen_name" class="form-control" value="<%= author.pen_name %>" required></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Email</label><input type="email" class="form-control" value="<%= user.email %>" disabled></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Phone</label><input type="text" name="phone" class="form-control" value="<%= user.phone || '' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Qualification</label><input type="text" name="qualification" class="form-control" value="<%= author.qualification || '' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Website / Portfolio URL</label><input type="url" name="website" class="form-control" placeholder="https://" value="<%= author.website || '' %>"></div>
+                    <div class="col-12 pt-2 border-top"><h2 class="h6 fw-semibold mb-2">Bank Account Details</h2></div>
+                    <div class="col-12"><label class="form-label small fw-semibold">Your Bank Account Details</label><input type="text" name="bank_details" class="form-control" placeholder="e.g., SBI - A/C 12345678901 - IFSC SBIN0000123" value="<%= author.bank_details || '' %>"></div>
+                    <div class="col-12"><label class="form-label small fw-semibold">Author Biography</label><textarea name="bio" rows="4" class="form-control"><%= author.bio || '' %></textarea></div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-4">
+                    <span class="small text-muted">Account Verification: <strong><%= Number(author.verified) === 1 ? 'Verified Author' : 'Verification Pending' %></strong></span>
+                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile &amp; Bank Details</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="bn-form-box">
+            <h2 class="h6 fw-semibold mb-2">Account &amp; Bank Summary</h2>
+            <p class="small text-muted mb-3">Book sales earnings are settled with 0% BookNest commission via Cashfree Easy Split &amp; Cash on Delivery.</p>
+            <div class="small mb-2"><strong>Pen Name:</strong> <%= author.pen_name %></div>
+            <div class="small mb-3"><strong>Bank Details:</strong> <span class="text-muted"><%= author.bank_details || 'Not set' %></span></div>
+            <a href="/author/dashboard.php#cashfreeSandboxSection" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-wallet2 me-1"></i>View Settlements &amp; Earnings</a>
+        </div>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

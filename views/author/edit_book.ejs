@@ -1,0 +1,77 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Edit Book &amp; Manage Prices</h1>
+        <p class="small text-muted mb-0">Status: <span class="badge bg-<%= statusBadgeClass(book.status) %>"><%= statusLabel(book.status) %></span></p>
+    </div>
+    <a href="/author/books.php" class="btn btn-outline-primary btn-sm">Back to My Books</a>
+</div>
+
+<% if (errors.length) { %>
+    <div class="alert alert-danger small"><ul class="mb-0 ps-3"><% errors.forEach(function (err) { %><li><%= err %></li><% }); %></ul></div>
+<% } %>
+
+<form method="POST" action="/author/edit_book.php?id=<%= Number(book.id) %>" enctype="multipart/form-data" class="bn-form-box">
+    <%- csrfField() %>
+    <div class="row g-3">
+        <div class="col-md-8"><label class="form-label small fw-semibold">Book Title *</label><input type="text" name="title" class="form-control" value="<%= book.title %>" required></div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Category *</label>
+            <select name="category_id" class="form-select" required>
+                <% categories.forEach(function (cat) { %>
+                    <option value="<%= Number(cat.id) %>" <%= Number(book.category_id) === Number(cat.id) ? 'selected' : '' %>><%= cat.name %></option>
+                <% }); %>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">ISBN <span class="text-muted fw-normal">(Optional)</span></label>
+            <input type="text" name="isbn" class="form-control" placeholder="Leave blank if not assigned" value="<%= book.isbn || '' %>">
+        </div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Language</label><input type="text" name="language" class="form-control" value="<%= book.language %>"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Pages</label><input type="number" name="pages" class="form-control" value="<%= book.pages || '' %>"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Publication Year</label><input type="number" name="publication_year" class="form-control" value="<%= book.publication_year || '' %>"></div>
+        <div class="col-12"><label class="form-label small fw-semibold">Description *</label><textarea name="description" rows="4" class="form-control" required><%= book.description %></textarea></div>
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold">Replace Cover Image (optional)</label>
+            <input type="file" name="cover_image" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+            <% if (book.cover_image) { %><div class="small text-muted mt-1">Current cover: <%= book.cover_image %></div><% } %>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold">Enabled Formats *</label>
+            <select id="publishFormatMode" name="format_mode" class="form-select" required>
+                <option value="both" <%= currentMode === 'both' ? 'selected' : '' %>>Both eBook and Physical Book</option>
+                <option value="ebook" <%= currentMode === 'ebook' ? 'selected' : '' %>>eBook Only (PDF)</option>
+                <option value="physical" <%= currentMode === 'physical' ? 'selected' : '' %>>Physical Book Only</option>
+            </select>
+        </div>
+        <div id="ebookFieldsSection" class="col-12">
+            <div class="p-3 rounded bg-subtle-blue border">
+                <h2 class="h6 fw-semibold mb-3">eBook Settings</h2>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label small fw-semibold">eBook Price (<%= CURRENCY_SYMBOL %>) *</label><input type="number" step="0.01" min="1" id="ebookPriceInput" name="ebook_price" class="form-control" value="<%= book.ebook_price !== null ? book.ebook_price : '199' %>"></div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Replace eBook PDF (optional)</label>
+                        <input type="file" name="ebook_file" class="form-control" accept=".pdf">
+                        <% if (book.ebook_file) { %><div class="small text-muted mt-1">Current file: <%= book.ebook_file %></div><% } %>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="physicalFieldsSection" class="col-12">
+            <div class="p-3 rounded bg-subtle-blue border">
+                <h2 class="h6 fw-semibold mb-3">Physical Book Settings</h2>
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Physical Book Price (<%= CURRENCY_SYMBOL %>) *</label><input type="number" step="0.01" min="1" id="physicalPriceInput" name="physical_price" class="form-control" value="<%= book.physical_price !== null ? book.physical_price : '399' %>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Physical Stock Quantity *</label><input type="number" min="0" id="physicalStockInput" name="stock_quantity" class="form-control" value="<%= Number(book.stock_quantity || 0) %>"></div>
+                </div>
+            </div>
+        </div>
+        <% if (book.status === 'rejected') { %>
+            <div class="col-12"><div class="form-check"><input type="checkbox" id="resubmitCheck" name="resubmit_review" value="1" class="form-check-input"><label for="resubmitCheck" class="form-check-label small fw-semibold">Resubmit this book for admin approval</label></div></div>
+        <% } %>
+    </div>
+    <div class="mt-4"><button type="submit" class="btn btn-primary px-4">Save Changes</button></div>
+</form>
+
+<%- include('../partials/dashboard_footer') %>

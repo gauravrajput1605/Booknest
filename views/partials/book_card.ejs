@@ -1,0 +1,86 @@
+<%
+const detailsUrl = '/book_details.php?id=' + Number(book.id);
+const avgRating = Number(book.avg_rating || 0);
+const reviewCount = Number(book.review_count || 0);
+const hasEbook = book.ebook_price !== null && book.ebook_price !== undefined;
+const hasPhysical = book.physical_price !== null && book.physical_price !== undefined;
+const formatTag = (hasEbook && hasPhysical) ? 'Bundle' : (hasEbook ? 'PDF' : 'Paperback');
+const bookPages = Number(book.pages || 0);
+const bookDesc = String(book.description || 'Comprehensive guide prepared by an independent BookNest author.').trim();
+const priceParts = [];
+if (hasEbook) priceParts.push('eBook ' + formatPrice(book.ebook_price));
+if (hasPhysical) priceParts.push('Paperback ' + formatPrice(book.physical_price));
+const previewPriceNote = priceParts.join(' • ');
+const previewMeta = (bookPages > 0 ? bookPages + ' pages • ' : '') + (book.language || 'English') + (book.isbn ? ' • ISBN: ' + book.isbn : '');
+%>
+<div class="col-sm-6 col-lg-3 bn-catalog-item" data-category-id="<%= Number(book.category_id || 0) %>">
+    <div class="bn-book-card">
+        <div class="bn-book-cover-wrap">
+            <button type="button" class="bn-card-save-btn" data-book-id="<%= Number(book.id) %>" title="Save book for later" aria-label="Save book">
+                <i class="bi bi-bookmark"></i>
+            </button>
+            <span class="bn-cover-tag"><%= formatTag %></span>
+            <a href="<%= detailsUrl %>" class="d-flex align-items-center justify-content-center h-100 w-100 text-decoration-none">
+                <img src="<%= coverUrl(book.cover_image) %>" alt="<%= book.title %>" class="bn-book-cover">
+            </a>
+        </div>
+        <div class="bn-book-body">
+            <div class="bn-book-category"><%= book.category_name %></div>
+            <h3 class="bn-book-title"><a href="<%= detailsUrl %>"><%= book.title %></a></h3>
+            <p class="small text-muted mb-2 text-truncate">by <%= book.author_name %></p>
+
+            <div class="bn-rating-row d-flex justify-content-between align-items-center gap-1">
+                <span>
+                    <% if (reviewCount > 0) { %>
+                        <span class="bn-star-color">
+                            <% for (let i = 1; i <= 5; i++) { %>
+                                <i class="bi <%= i <= Math.round(avgRating) ? 'bi-star-fill' : 'bi-star' %>"></i>
+                            <% } %>
+                        </span>
+                        <span class="ms-1 fw-semibold text-navy"><%= avgRating.toFixed(1) %></span>
+                        <span>(<%= reviewCount %>)</span>
+                    <% } else { %>
+                        <span class="small text-muted">New Release</span>
+                    <% } %>
+                </span>
+                <% if (bookPages > 0) { %>
+                    <span class="small text-muted"><%= bookPages %>p</span>
+                <% } %>
+            </div>
+
+            <div class="bn-price-row mt-auto">
+                <% if (hasEbook) { %>
+                    <div class="bn-price-chip">
+                        <span class="bn-price-chip-label">eBook (PDF)</span>
+                        <span class="bn-price-chip-val"><%= formatPrice(book.ebook_price) %></span>
+                    </div>
+                <% } %>
+                <% if (hasPhysical) { %>
+                    <div class="bn-price-chip">
+                        <span class="bn-price-chip-label">Paperback</span>
+                        <span class="bn-price-chip-val"><%= formatPrice(book.physical_price) %></span>
+                    </div>
+                <% } %>
+            </div>
+
+            <div class="d-flex gap-2">
+                <a href="<%= detailsUrl %>" class="btn btn-primary btn-sm flex-grow-1">View Book</a>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-sm bn-look-inside-btn"
+                        data-bs-toggle="modal"
+                        data-bs-target="#bnPreviewModal"
+                        data-title="<%= book.title %>"
+                        data-author="<%= book.author_name %>"
+                        data-category="<%= book.category_name %>"
+                        data-cover="<%= coverUrl(book.cover_image) %>"
+                        data-desc="<%= bookDesc %>"
+                        data-meta="<%= previewMeta %>"
+                        data-price-note="<%= previewPriceNote %>"
+                        data-url="<%= detailsUrl %>"
+                        title="Look Inside Sample Preview">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

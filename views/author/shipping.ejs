@@ -1,0 +1,126 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Blue Dart Courier Shipping</h1>
+        <p class="small text-muted mb-0">Pack and dispatch your physical books independently through Blue Dart. BookNest charges 0% delivery commission.</p>
+    </div>
+    <div class="btn-group btn-group-sm">
+        <a href="?status=ready" class="btn <%= filter === 'ready' ? 'btn-primary' : 'btn-outline-primary' %>">Ready to Ship</a>
+        <a href="?status=shipped" class="btn <%= filter === 'shipped' ? 'btn-primary' : 'btn-outline-primary' %>">Shipped</a>
+        <a href="?status=delivered" class="btn <%= filter === 'delivered' ? 'btn-primary' : 'btn-outline-primary' %>">Delivered</a>
+        <a href="?status=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+    </div>
+</div>
+
+<div class="alert alert-info small mb-4">
+    <strong><i class="bi bi-info-circle me-1"></i>Dispatch &amp; Tracking Policy:</strong>
+    Enter the actual Blue Dart AWB / Tracking Number generated at dispatch. BookNest updates the order to Shipped and enables tracking inside the customer's My Orders page.
+</div>
+
+<% if (shipments.length) { %>
+    <% shipments.forEach(function (row) { const canSubmitForm = !row.shipment_id || Number(row.is_locked) === 0; %>
+        <div class="bn-form-box mb-4 p-3 p-md-4">
+            <div class="row g-4 align-items-start">
+                <div class="col-lg-6">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="fw-bold">Order #<%= row.order_number %></span>
+                        <% if (row.shipment_id) { %>
+                            <span class="badge bg-<%= statusBadgeClass(row.shipping_status) %>"><%= statusLabel(row.shipping_status) %></span>
+                        <% } else { %>
+                            <span class="badge bg-warning text-dark">Pending Dispatch</span>
+                        <% } %>
+                        <% if (row.payment_method === 'cod') { %><span class="bn-format-pill">Cash on Delivery</span><% } %>
+                    </div>
+                    <div class="small mb-2"><strong>Book:</strong> <%= row.book_title %> &bull; <strong>Qty:</strong> <%= Number(row.quantity) %> &bull; <strong>Amount:</strong> <%= formatPrice(row.subtotal) %></div>
+                    <div class="p-2 rounded bg-subtle-blue border small mb-2">
+                        <div class="fw-semibold mb-1">Customer Delivery Address:</div>
+                        <div><%= row.shipping_name %> &bull; Mobile: <strong><%= row.shipping_phone %></strong></div>
+                        <div class="text-muted"><%= row.shipping_address %>, <%= row.shipping_city %>, <%= row.shipping_state %> - <%= row.shipping_pincode %></div>
+                    </div>
+                    <% if (row.shipment_id) { %>
+                        <div class="small">
+                            <div><strong>Courier:</strong> <%= row.courier_service %></div>
+                            <div><strong>AWB / Tracking No:</strong> <code><%= row.consignment_number %></code></div>
+                            <div><strong>Dispatch Date:</strong> <%= formatDate(row.dispatch_date) %></div>
+                            <% if (row.shipping_notes) { %>
+                                <div class="mt-2 p-2 rounded bg-subtle-blue border">
+                                    <strong>Shipped Order Info:</strong><div style="white-space: pre-line;"><%= row.shipping_notes %></div>
+                                </div>
+                            <% } %>
+                            <% if (row.delivered_at) { %><div class="text-success mt-1"><strong>Delivered On:</strong> <%= formatDate(row.delivered_at, true) %></div><% } %>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <% if (row.receipt_image) { %>
+                                    <a href="/view_shipping_receipt.php?shipment_id=<%= Number(row.shipment_id) %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-receipt me-1"></i>View Receipt</a>
+                                <% } %>
+                                <a href="<%= row.tracking_url || BLUE_DART_TRACKING_URL %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>Track Order Link</a>
+                            </div>
+                        </div>
+                    <% } %>
+                </div>
+
+                <div class="col-lg-6">
+                    <% if (canSubmitForm) { %>
+                        <form method="POST" action="/author/shipping.php" enctype="multipart/form-data" class="p-3 rounded bg-subtle-blue border">
+                            <%- csrfField() %>
+                            <input type="hidden" name="action" value="dispatch_shipment">
+                            <input type="hidden" name="order_item_id" value="<%= Number(row.order_item_id) %>">
+                            <h2 class="h6 fw-semibold mb-3"><%= row.shipment_id ? 'Update Corrected Blue Dart Tracking' : 'Enter Blue Dart Dispatch & Tracking Details' %></h2>
+                            <div class="mb-2"><label class="form-label small fw-semibold">Courier Partner</label><input type="text" class="form-control form-control-sm" value="Blue Dart" readonly></div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6"><label class="form-label small fw-semibold">Blue Dart AWB / Tracking Number *</label><input type="text" name="consignment_number" class="form-control form-control-sm" placeholder="e.g., 12345678901" value="<%= row.consignment_number || '' %>" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-semibold">Dispatch Date *</label><input type="date" name="dispatch_date" class="form-control form-control-sm" value="<%= row.dispatch_date || todayYmd %>" required></div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Order Tracking URL (Optional)</label>
+                                <input type="url" name="tracking_url" class="form-control form-control-sm" placeholder="https://www.bluedart.com/tracking" value="<%= row.tracking_url || '' %>">
+                                <div class="form-text">Optional. Leave blank to automatically use https://www.bluedart.com/tracking.</div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Shipped Order Details / All Dispatch Information</label>
+                                <textarea name="shipping_notes" rows="3" class="form-control form-control-sm" placeholder="Paste complete shipped order details here..."><%= row.shipping_notes || '' %></textarea>
+                            </div>
+                            <div class="mb-2"><label class="form-label small fw-semibold">Upload Blue Dart Receipt / Waybill Image (JPG/PNG/WEBP)</label><input type="file" name="receipt_image" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp"></div>
+                            <div class="form-check mb-3">
+                                <input type="checkbox" id="spd<%= Number(row.order_item_id) %>" name="confirm_speed_post" value="1" class="form-check-input" required>
+                                <label for="spd<%= Number(row.order_item_id) %>" class="form-check-label small">I confirm this book was dispatched via <strong>Blue Dart</strong> with this AWB tracking number.</label>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-send me-1"></i><%= row.shipment_id ? 'Save Corrected Tracking & Re-Lock' : 'Submit Dispatch & Mark Shipped' %></button>
+                        </form>
+                    <% } else { %>
+                        <div class="p-3 rounded bg-subtle-blue border small">
+                            <div class="fw-semibold mb-1"><i class="bi bi-lock me-1"></i>Tracking Locked After Dispatch</div>
+                            <p class="text-muted mb-2">Consignment number <code><%= row.consignment_number %></code> is locked.</p>
+                            <% if (row.shipping_status === 'shipped') { %>
+                                <form method="POST" action="/author/shipping.php" class="mb-3">
+                                    <%- csrfField() %>
+                                    <input type="hidden" name="action" value="confirm_delivered">
+                                    <input type="hidden" name="shipment_id" value="<%= Number(row.shipment_id) %>">
+                                    <button type="submit" class="btn btn-success btn-sm w-100" onclick="return confirm('Confirm parcel delivered to the customer?');"><i class="bi bi-check2-circle me-1"></i>Confirm Order Delivered</button>
+                                </form>
+                                <% if (row.correction_status === 'pending_admin') { %>
+                                    <div class="alert alert-warning py-2 mb-0">Correction request pending Admin approval (Reason: <%= row.correction_reason %>).</div>
+                                <% } else { %>
+                                    <form method="POST" action="/author/shipping.php" class="border-top pt-2">
+                                        <%- csrfField() %>
+                                        <input type="hidden" name="action" value="request_correction">
+                                        <input type="hidden" name="shipment_id" value="<%= Number(row.shipment_id) %>">
+                                        <label class="form-label fw-semibold mb-1">Need to correct a typo? Request Admin Unlock:</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" name="correction_reason" class="form-control" placeholder="Reason for correction..." required>
+                                            <button type="submit" class="btn btn-outline-primary">Request Correction</button>
+                                        </div>
+                                    </form>
+                                <% } %>
+                            <% } %>
+                        </div>
+                    <% } %>
+                </div>
+            </div>
+        </div>
+    <% }); %>
+<% } else { %>
+    <div class="bn-form-box text-center py-5 text-muted">No physical book shipments found for this filter.</div>
+<% } %>
+
+<%- include('../partials/dashboard_footer') %>

@@ -1,0 +1,157 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<% if (!activeSub) { %>
+    <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <i class="bi bi-exclamation-octagon me-1"></i>
+            <strong>Subscription Required / Expired:</strong> Activate or renew your BookNest Author Subscription to upload, edit, or publish books.
+        </div>
+        <a href="/author/subscription.php" class="btn btn-danger btn-sm">Manage Subscription</a>
+    </div>
+<% } else if (remainingDays <= 7) { %>
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <i class="bi bi-bell me-1"></i>
+            <strong>Renewal Reminder:</strong> Your subscription expires in <%= remainingDays %> <%= remainingDays === 1 ? 'day' : 'days' %>.
+        </div>
+        <a href="/author/subscription.php#renewSection" class="btn btn-primary btn-sm fw-semibold">Renew Subscription</a>
+    </div>
+<% } %>
+
+<% if (pendingCustomerOrders > 0) { %>
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <i class="bi bi-box-seam me-1"></i>
+            You have <strong><%= pendingCustomerOrders %></strong> customer book <%= pendingCustomerOrders === 1 ? 'order' : 'orders' %> awaiting your payment verification.
+        </div>
+        <a href="/author/orders.php" class="btn btn-primary btn-sm fw-semibold">Review Customer Orders</a>
+    </div>
+<% } %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Author Dashboard</h1>
+        <p class="small text-muted mb-0">
+            Pen Name: <strong><%= author.pen_name %></strong> &bull;
+            <strong>0% Sales Commission</strong> (Keep 100% of your book sales)
+        </p>
+    </div>
+    <% if (activeSub) { %>
+        <a href="/author/submit_book.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Submit New Book</a>
+    <% } else { %>
+        <a href="/author/subscription.php" class="btn btn-primary btn-sm"><i class="bi bi-award me-1"></i>Subscribe Now</a>
+    <% } %>
+</div>
+
+<div class="bn-form-box mb-4 p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+        <h2 class="h6 fw-semibold mb-0"><i class="bi bi-award me-1 text-primary"></i>Subscription Status</h2>
+        <div class="d-flex gap-2 align-items-center">
+            <% if (latestSub) { %>
+                <span class="badge bg-<%= statusBadgeClass(latestSub.status) %>"><%= statusLabel(latestSub.status) %></span>
+            <% } else { %>
+                <span class="badge bg-danger">Not Subscribed</span>
+            <% } %>
+            <a href="/author/subscription.php#renewSection" class="btn btn-outline-primary btn-sm"><%= activeSub ? 'Renew Subscription' : 'Select Plan' %></a>
+            <a href="/author/subscription.php" class="btn btn-outline-secondary btn-sm">Payment History</a>
+        </div>
+    </div>
+    <% if (latestSub) { %>
+        <div class="row g-3 small">
+            <div class="col-6 col-md-3"><div class="text-muted">Current Plan</div><div class="fw-semibold"><%= latestSub.plan_name %> (<%= formatPrice(latestSub.plan_price) %>)</div></div>
+            <div class="col-6 col-md-3"><div class="text-muted">Start Date</div><div class="fw-semibold"><%= latestSub.start_date ? formatDate(latestSub.start_date) : 'Pending Approval' %></div></div>
+            <div class="col-6 col-md-3"><div class="text-muted">Expiry Date</div><div class="fw-semibold"><%= latestSub.expiry_date ? formatDate(latestSub.expiry_date) : '-' %></div></div>
+            <div class="col-6 col-md-3"><div class="text-muted">Remaining Days</div><div class="fw-bold <%= remainingDays > 7 ? 'text-success' : (remainingDays > 0 ? 'text-primary' : 'text-danger') %>"><%= activeSub ? remainingDays + ' days' : '0 days' %></div></div>
+        </div>
+    <% } else { %>
+        <p class="small text-muted mb-0">No subscription found. Purchase a plan to unlock book publishing.</p>
+    <% } %>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Published Books</div><div class="bn-stat-value"><%= publishedCount %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Pending Book Approvals</div><div class="bn-stat-value"><%= pendingCount %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Books Sold</div><div class="bn-stat-value"><%= Number(salesStats.units_sold) %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Direct Sales Revenue (100%)</div><div class="bn-stat-value"><%= formatPrice(salesStats.total_sales) %></div></div></div>
+</div>
+
+<div class="bn-table-wrap mb-4">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-semibold mb-0">Your Recent Book Submissions</h2>
+        <a href="/author/books.php" class="small text-decoration-none">Manage All Books</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Title</th><th>Category</th><th>eBook Price</th><th>Physical Price</th><th>Approval Status</th><th>Action</th></tr></thead>
+            <tbody>
+                <% if (recentBooks.length) { %>
+                    <% recentBooks.forEach(function (bk) { %>
+                        <tr>
+                            <td class="fw-semibold"><%= bk.title %></td>
+                            <td class="small text-muted"><%= bk.category_name %></td>
+                            <td><%- bk.ebook_price !== null ? formatPrice(bk.ebook_price) : '<span class="text-muted">-</span>' %></td>
+                            <td><%- bk.physical_price !== null ? formatPrice(bk.physical_price) : '<span class="text-muted">-</span>' %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(bk.status) %>"><%= statusLabel(bk.status) %></span></td>
+                            <td>
+                                <% if (activeSub) { %>
+                                    <a href="/author/edit_book.php?id=<%= Number(bk.id) %>" class="btn btn-outline-primary btn-sm">Edit / Prices</a>
+                                <% } else { %>
+                                    <span class="small text-muted">Renew to edit</span>
+                                <% } %>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="6" class="text-center text-muted py-4">You have not submitted any books yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="cashfreeSandboxSection" class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-info">CASHFREE SANDBOX TRANSACTIONS ONLY</span>
+                <span class="badge bg-<%= cfAuthorDash.vendor.onboarding_status === 'ACTIVE' ? 'success' : 'warning text-dark' %>">
+                    Vendor <%= cfAuthorDash.vendor.cashfree_vendor_id %>: <%= cfAuthorDash.vendor.onboarding_status %>
+                </span>
+            </div>
+            <h2 class="h6 fw-bold mb-0">Cashfree Easy Split Sales &amp; Settlements (Sandbox)</h2>
+            <p class="small text-muted mb-0">Order-wise multi-vendor allocations processed through Cashfree Sandbox Easy Split (test environment).</p>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl"><div class="bn-stat-box"><div class="small text-muted">Books Sold (Sandbox)</div><div class="bn-stat-value"><%= Number(cfAuthorDash.stats.books_sold) %></div></div></div>
+        <div class="col-6 col-xl"><div class="bn-stat-box"><div class="small text-muted">Total Allocated Sales</div><div class="bn-stat-value"><%= formatPrice(cfAuthorDash.stats.total_allocated) %></div></div></div>
+        <div class="col-6 col-xl"><div class="bn-stat-box"><div class="small text-muted">Pending Settlement</div><div class="bn-stat-value"><%= formatPrice(cfAuthorDash.stats.pending_settlement) %></div></div></div>
+        <div class="col-6 col-xl"><div class="bn-stat-box"><div class="small text-muted">Successful Settlements</div><div class="bn-stat-value text-success"><%= formatPrice(cfAuthorDash.stats.successful_settlement) %></div></div></div>
+        <div class="col-6 col-xl"><div class="bn-stat-box"><div class="small text-muted">Failed Settlements</div><div class="bn-stat-value text-danger"><%= formatPrice(cfAuthorDash.stats.failed_settlement) %></div></div></div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Order ID</th><th>Book</th><th>Format &amp; Qty</th><th>Allocated</th><th>Settlement Status</th><th>Ref</th></tr></thead>
+            <tbody>
+                <% if (cfAuthorDash.allocations.length) { %>
+                    <% cfAuthorDash.allocations.forEach(function (al) { %>
+                        <tr>
+                            <td class="small fw-semibold"><%= al.order_number %></td>
+                            <td class="small"><%= al.book_title %></td>
+                            <td class="small"><%= formatBadgeLabel(al.format_type) %> &times; <%= Number(al.quantity) %></td>
+                            <td class="fw-semibold text-success"><%= formatPrice(al.allocated_amount) %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(al.settlement_status) %>"><%= statusLabel(al.settlement_status) %></span></td>
+                            <td class="small"><code><%= al.settlement_ref || '-' %></code></td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="6" class="text-center text-muted py-3">No Cashfree Sandbox allocations recorded yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

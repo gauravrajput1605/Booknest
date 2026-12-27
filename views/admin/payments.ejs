@@ -1,0 +1,89 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Payment Proofs &amp; Audit Review</h1>
+        <p class="small text-muted mb-0">Inspect UTR numbers, uploaded screenshots, and revoke eBook access if needed.</p>
+    </div>
+    <div class="btn-group btn-group-sm flex-wrap">
+        <a href="?filter=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+        <a href="?filter=flagged" class="btn <%= filter === 'flagged' ? 'btn-primary' : 'btn-outline-primary' %>">Flagged</a>
+        <a href="?filter=auto_unlocked" class="btn <%= filter === 'auto_unlocked' ? 'btn-primary' : 'btn-outline-primary' %>">Auto-Unlocked eBooks</a>
+        <a href="?filter=pending_author" class="btn <%= filter === 'pending_author' ? 'btn-primary' : 'btn-outline-primary' %>">Pending Author</a>
+        <a href="?filter=verified" class="btn <%= filter === 'verified' ? 'btn-primary' : 'btn-outline-primary' %>">Verified</a>
+        <a href="?filter=rejected" class="btn <%= filter === 'rejected' ? 'btn-primary' : 'btn-outline-primary' %>">Rejected</a>
+    </div>
+</div>
+
+<% if (payments.length) { %>
+    <% payments.forEach(function (pay) { %>
+        <div class="bn-form-box mb-3 p-3 p-md-4 <%= Number(pay.is_suspicious) === 1 ? 'border-danger' : '' %>">
+            <div class="row g-3 align-items-start">
+                <div class="col-lg-8">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="fw-bold">Payment #<%= Number(pay.id) %> &bull; Order <%= pay.order_number %></span>
+                        <span class="badge bg-<%= statusBadgeClass(pay.verification_status) %>"><%= statusLabel(pay.verification_status) %></span>
+                        <% if (Number(pay.is_suspicious) === 1) { %><span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Suspicious</span><% } %>
+                        <% if (Number(pay.revoked_ebooks) > 0) { %><span class="badge bg-dark">eBook Access Revoked</span><% } %>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        Customer: <strong><%= pay.customer_name %></strong> (<%= pay.customer_email %>) &bull;
+                        Amount: <strong class="text-navy"><%= formatPrice(pay.amount) %></strong> &bull;
+                        Method: <strong><%= String(pay.payment_method || '').toUpperCase() %></strong>
+                        <% if (pay.utr_number) { %> &bull; UTR: <code><%= pay.utr_number %></code><% } %>
+                    </div>
+                    <% if (pay.verification_remarks) { %>
+                        <div class="small text-muted">Note: <%= pay.verification_remarks %></div>
+                    <% } %>
+                    <% if (pay.screenshot_path) { %>
+                        <div class="mt-2"><a href="/view_screenshot.php?payment_id=<%= Number(pay.id) %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-image me-1"></i>View Payment Screenshot</a></div>
+                    <% } %>
+                </div>
+                <div class="col-lg-4">
+                    <form method="POST" action="/admin/payments.php" class="p-3 bg-subtle-blue border rounded">
+                        <%- csrfField() %>
+                        <input type="hidden" name="payment_id" value="<%= Number(pay.id) %>">
+                        <input type="text" name="verification_remarks" class="form-control form-control-sm mb-2" placeholder="Remarks...">
+                        <div class="d-flex flex-wrap gap-1">
+                            <% if (pay.verification_status !== 'verified') { %>
+                                <button type="submit" name="action" value="verify" class="btn btn-success btn-sm">Verify</button>
+                            <% } %>
+                            <% if (pay.verification_status !== 'rejected') { %>
+                                <button type="submit" name="action" value="reject_revoke" class="btn btn-danger btn-sm">Reject</button>
+                            <% } %>
+                            <% if (Number(pay.ebook_items) > 0 && Number(pay.revoked_ebooks) === 0) { %>
+                                <button type="submit" name="action" value="revoke_ebook" class="btn btn-outline-dark btn-sm">Revoke eBook</button>
+                            <% } else if (Number(pay.revoked_ebooks) > 0) { %>
+                                <button type="submit" name="action" value="restore_ebook" class="btn btn-outline-success btn-sm">Restore eBook</button>
+                            <% } %>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    <% }); %>
+<% } else { %>
+    <div class="bn-form-box text-center py-4 text-muted mb-4">No payments found in this filter.</div>
+<% } %>
+
+<div class="bn-table-wrap mt-4">
+    <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Recent Payment Audit Logs</h2></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Time</th><th>Order</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+            <tbody>
+                <% auditLogs.forEach(function (l) { %>
+                    <tr>
+                        <td class="small text-muted"><%= formatDate(l.created_at, true) %></td>
+                        <td class="small fw-semibold"><%= l.order_number || '-' %></td>
+                        <td class="small"><%= l.actor_name || 'System' %> (<%= l.actor_role %>)</td>
+                        <td class="small"><code><%= l.action %></code></td>
+                        <td class="small"><%= l.details || '' %></td>
+                    </tr>
+                <% }); %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

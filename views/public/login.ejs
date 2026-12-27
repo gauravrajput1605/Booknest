@@ -1,0 +1,49 @@
+<%- include('../partials/navbar') %>
+
+<section class="py-5 bg-subtle-blue">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-5">
+                <div class="bn-form-box">
+                    <div class="bn-auth-icon"><i class="bi bi-person-lock"></i></div>
+                    <h1 class="h4 fw-bold mb-1">Account Login</h1>
+                    <p class="small text-muted mb-4">Sign in as a Customer, Author, or Administrator.</p>
+
+                    <% if (error) { %>
+                        <div class="alert alert-danger small"><%= error %></div>
+                    <% } %>
+
+                    <form method="POST" action="/login.php">
+                        <%- csrfField() %>
+                        <input type="hidden" name="redirect" value="<%= redirectTarget %>">
+                        <div class="mb-3">
+                            <label for="loginEmail" class="form-label small fw-semibold">Email Address</label>
+                            <input type="email" id="loginEmail" name="email" class="form-control" value="<%= email %>" required autofocus>
+                        </div>
+                        <div class="mb-3">
+                            <label for="loginPassword" class="form-label small fw-semibold">Password</label>
+                            <input type="password" id="loginPassword" name="password" class="form-control" required>
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">Login</button>
+                        </div>
+                    </form>
+
+                    <div class="text-center small text-muted mt-3">
+                        New reader? <a href="/register_customer.php">Customer Register</a> &bull;
+                        <a href="/register_author.php">Become an Author</a>
+                    </div>
+
+                    <div class="mt-4 p-3 rounded bg-subtle-blue border small">
+                        <div class="fw-semibold mb-1">Demo Accounts (for Testing)</div>
+                        <div><strong>Admin:</strong> admin@booknest.local / Admin@123</div>
+                        <div><strong>Author:</strong> aarav@booknest.local / Author@123</div>
+                        <div><strong>Customer:</strong> priya@booknest.local / Customer@123</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<%- include('../partials/footer') %>

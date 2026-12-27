@@ -1,0 +1,94 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-info">CASHFREE SANDBOX MODE</span>
+            <span class="small text-muted">Ref #<%= cfSub.merchant_order_id %></span>
+        </div>
+        <h1 class="h4 fw-bold mb-0">Complete Subscription Payment</h1>
+    </div>
+    <a href="/author/subscription.php" class="btn btn-outline-secondary btn-sm">Back to Subscription</a>
+</div>
+
+<% if (cfSub.payment_status === 'paid') { %>
+    <div class="bn-form-box mb-4">
+        <span class="badge bg-success mb-2">PAID &amp; ACTIVE</span>
+        <h2 class="h5 fw-bold text-success mb-1">Subscription Activated Successfully!</h2>
+        <p class="small text-muted mb-3">
+            Your <strong><%= cfSub.plan_name %></strong> plan is now active until
+            <strong><%= cfSub.expiry_date ? formatDate(cfSub.expiry_date, true) : '-' %></strong>.
+            BookNest charges <strong>0% sales commission</strong> on all your book sales.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/author/submit_book.php" class="btn btn-primary btn-sm">Submit New Book</a>
+            <a href="/author/subscription.php" class="btn btn-outline-primary btn-sm">View Subscription Details</a>
+        </div>
+    </div>
+<% } else if (cfSub.payment_status === 'failed') { %>
+    <div class="bn-form-box mb-4">
+        <span class="badge bg-danger mb-2">PAYMENT FAILED</span>
+        <h2 class="h5 fw-bold mb-1">Subscription Payment Not Completed</h2>
+        <p class="small text-muted mb-3">No amount was charged. Please select a plan again to retry payment.</p>
+        <a href="/author/subscription.php" class="btn btn-primary btn-sm">Choose Plan &amp; Retry</a>
+    </div>
+<% } else { %>
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="bn-form-box text-center">
+                <span class="badge bg-info mb-2">CASHFREE SANDBOX CHECKOUT</span>
+                <h2 class="h4 fw-bold mb-1">Pay <%= formatPrice(cfSub.order_amount) %></h2>
+                <p class="small text-muted mb-3">Order Ref: <code><%= cfSub.cf_order_id || cfSub.merchant_order_id %></code></p>
+                <% if (qrSrc) { %>
+                    <div class="p-3 rounded border bg-subtle-blue d-inline-block mb-3">
+                        <img src="<%= qrSrc %>" alt="Cashfree Subscription UPI QR" style="width: 195px; height: 195px; background: #fff; border-radius: 8px; padding: 6px;">
+                        <div class="small text-muted mt-2">Scan with any UPI App or click Pay below</div>
+                    </div>
+                <% } %>
+                <div class="d-grid gap-2">
+                    <% if (cfSub.payment_session_id) { %>
+                        <button type="button" id="cfSubDropBtn" class="btn btn-primary py-2 fw-semibold">
+                            <i class="bi bi-lock-fill me-2"></i>Pay <%= formatPrice(cfSub.order_amount) %>
+                        </button>
+                    <% } %>
+                    <form method="POST" action="/author/subscription_pay.php" class="d-grid mt-1">
+                        <%- csrfField() %>
+                        <input type="hidden" name="merchant_order_id" value="<%= cfSub.merchant_order_id %>">
+                        <input type="hidden" name="action" value="verify_payment">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-clockwise me-1"></i>Refresh Payment Status</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="bn-form-box">
+                <h2 class="h6 fw-semibold mb-3">Subscription Plan Summary</h2>
+                <div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-muted">Author</span><span class="fw-semibold"><%= author.pen_name %></span></div>
+                <div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-muted">Selected Plan</span><span class="fw-semibold"><%= cfSub.plan_name %></span></div>
+                <div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-muted">Validity</span><span class="fw-semibold"><%= Number(cfSub.duration_days) %> days</span></div>
+                <div class="d-flex justify-content-between small py-2 border-bottom"><span class="text-muted">Commission on Book Sales</span><span class="badge bg-success">0% BookNest Commission</span></div>
+                <div class="d-flex justify-content-between fw-bold fs-5 mt-3"><span>Total Payable</span><span><%= formatPrice(cfSub.order_amount) %></span></div>
+            </div>
+        </div>
+    </div>
+
+    <% if (cfSub.payment_session_id) { %>
+        <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var btn = document.getElementById('cfSubDropBtn');
+                if (btn && typeof Cashfree === 'function') {
+                    var cashfree = Cashfree({ mode: "sandbox" });
+                    btn.addEventListener('click', function () {
+                        cashfree.checkout({
+                            paymentSessionId: <%- JSON.stringify(cfSub.payment_session_id) %>,
+                            redirectTarget: "_modal"
+                        }).then(function () { window.location.reload(); });
+                    });
+                }
+            });
+        </script>
+    <% } %>
+<% } %>
+
+<%- include('../partials/dashboard_footer') %>

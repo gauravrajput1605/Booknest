@@ -1,0 +1,371 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const config = require('./config');
+const db = require('./db');
+
+function url(p = '') {
+  const clean = String(p || '').replace(/^\/+/, '');
+  return clean !== '' ? '/' + clean : '/';
+}
+
+function formatPrice(amount) {
+  const num = Number(amount || 0);
+  if (Math.floor(num) === num) {
+    return config.CURRENCY_SYMBOL + Math.round(num).toLocaleString('en-IN');
+  }
+  return config.CURRENCY_SYMBOL + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatDate(dateStr, includeTime = false) {
+  if (!dateStr) return '-';
+  const iso = String(dateStr).includes('T') ? String(dateStr) : String(dateStr).replace(' ', 'T');
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(dateStr);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = String(d.getDate()).padStart(2, '0');
+  const mon = months[d.getMonth()];
+  const yr = d.getFullYear();
+  if (!includeTime) return `${day} ${mon} ${yr}`;
+  let hrs = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hrs >= 12 ? 'PM' : 'AM';
+  hrs = hrs % 12 || 12;
+  return `${day} ${mon} ${yr}, ${String(hrs).padStart(2, '0')}:${mins} ${ampm}`;
+}
+
+function nowSql() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function addDaysSql(baseDateStr, days) {
+  const base = baseDateStr ? new Date(String(baseDateStr).replace(' ', 'T')) : new Date();
+  const target = new Date(base.getTime() + Number(days) * 86400 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())} ${pad(target.getHours())}:${pad(target.getMinutes())}:${pad(target.getSeconds())}`;
+}
+
+function coverUrl(filename) {
+  if (filename) {
+    const safe = path.basename(filename);
+    if (fs.existsSync(path.join(config.UPLOAD_COVERS_PATH, safe))) {
+      return '/uploads/covers/' + encodeURIComponent(safe);
+    }
+  }
+  return '/assets/img/default-cover.png';
+}
+
+function makeSlug(text, table = 'books', ignoreId = 0) {
+  let slug = String(text || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!slug) slug = 'item';
+  const allowed = ['books', 'categories', 'subscription_plans'];
+  if (!allowed.includes(table)) return slug;
+
+  const base = slug;
+  let counter = 1;
+  while (true) {
+    const sql = ignoreId > 0
+      ? `SELECT id FROM ${table} WHERE slug = ? AND id != ? LIMIT 1`
+      : `SELECT id FROM ${table} WHERE slug = ? LIMIT 1`;
+    const row = ignoreId > 0 ? db.get(sql, [slug, ignoreId]) : db.get(sql, [slug]);
+    if (!row) return slug;
+    counter++;
+    slug = `${base}-${counter}`;
+  }
+}
+
+function statusBadgeClass(status) {
+  const map = {
+    approved: 'success',
+    verified: 'success',
+    unlocked: 'success',
+    paid: 'success',
+    success: 'success',
+    delivered: 'success',
+    completed: 'success',
+    active: 'success',
+    visible: 'success',
+    auto_unlocked: 'info',
+    cod_pending: 'info',
+    proof_submitted: 'info',
+    submitted: 'info',
+    pending: 'warning text-dark',
+    pending_author: 'warning text-dark',
+    flagged: 'danger',
+    revoked: 'danger',
+    placed: 'info',
+    processing: 'primary',
+    shipped: 'info',
+    rejected: 'danger',
+    expired: 'danger',
+    suspended: 'dark',
+    failed: 'danger',
+    cancelled: 'danger',
+    blocked: 'danger',
+    locked: 'secondary',
+    not_required: 'secondary',
+    hidden: 'secondary',
+    archived: 'secondary',
+    refunded: 'secondary',
+  };
+  return map[String(status || '').toLowerCase()] || 'secondary';
+}
+
+function statusLabel(status) {
+  return String(status || '')
+    .split('_')
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+    .join(' ');
+}
+
+function formatBadgeLabel(format) {
+  return format === 'ebook' ? 'eBook (PDF)' : 'Physical Book';
+}
+
+function getCartCount(userId) {
+  if (!userId || userId <= 0) return 0;
+  return Number(db.scalar('SELECT COALESCE(SUM(quantity), 0) FROM cart WHERE user_id = ?', [userId]) || 0);
+}
+
+function getAuthorByUser(userId) {
+  return db.get('SELECT * FROM authors WHERE user_id = ? LIMIT 1', [userId]);
+}
+
+function detectImageType(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, buf, 0, 16, 0);
+    if (bytesRead < 4) return null;
+    if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+    if (bytesRead >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function sha256File(filePath) {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function saveImageUpload(file, destDir, prefix, maxBytes = config.MAX_COVER_SIZE) {
+  if (!file) return { ok: false, filename: null, error: 'No image file uploaded.' };
+  try {
+    if (file.size <= 0 || file.size > maxBytes) {
+      return { ok: false, filename: null, error: `Image must be smaller than ${Math.round(maxBytes / 1048576)} MB.` };
+    }
+    const ext = path.extname(file.originalname || '').toLowerCase().replace('.', '');
+    if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+      return { ok: false, filename: null, error: 'Image must be JPG, PNG, or WEBP format.' };
+    }
+    const mime = detectImageType(file.path);
+    if (!mime) {
+      return { ok: false, filename: null, error: 'Uploaded file is not a valid image.' };
+    }
+    if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
+    const sha256 = sha256File(file.path);
+    const filename = `${prefix}${crypto.randomBytes(8).toString('hex')}.${ext}`;
+    fs.renameSync(file.path, path.join(destDir, filename));
+    return { ok: true, filename, ext, mime, sha256, size: file.size, error: null };
+  } finally {
+    if (file && file.path && fs.existsSync(file.path)) {
+      try { fs.unlinkSync(file.path); } catch (_) {}
+    }
+  }
+}
+
+function savePdfUpload(file, destDir) {
+  if (!file) return { ok: false, filename: null, error: 'No eBook PDF file selected.' };
+  try {
+    if (file.size <= 0 || file.size > config.MAX_EBOOK_SIZE) {
+      return { ok: false, filename: null, error: 'eBook PDF must be smaller than 25 MB.' };
+    }
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext !== '.pdf') {
+      return { ok: false, filename: null, error: 'eBook file must be a PDF document (.pdf).' };
+    }
+    const fd = fs.openSync(file.path, 'r');
+    const hdr = Buffer.alloc(5);
+    fs.readSync(fd, hdr, 0, 5, 0);
+    fs.closeSync(fd);
+    if (hdr.toString('ascii') !== '%PDF-') {
+      return { ok: false, filename: null, error: 'Invalid PDF header detected.' };
+    }
+    if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
+    const filename = `ebook_${crypto.randomBytes(8).toString('hex')}.pdf`;
+    fs.renameSync(file.path, path.join(destDir, filename));
+    return { ok: true, filename, error: null };
+  } finally {
+    if (file && file.path && fs.existsSync(file.path)) {
+      try { fs.unlinkSync(file.path); } catch (_) {}
+    }
+  }
+}
+
+function normalizeUtr(utr) {
+  return String(utr || '').toUpperCase().trim().replace(/\s+/g, '');
+}
+
+function validateUtrByMethod(utr, method) {
+  if (!utr) return { ok: false, error: 'UTR / Transaction Reference Number is mandatory.', suspiciousReasons: [] };
+  if (method === 'upi') {
+    if (!/^\d{12}$/.test(utr)) {
+      return { ok: false, error: 'For UPI payments, enter a valid 12-digit numeric UTR / Reference Number.', suspiciousReasons: [] };
+    }
+    if (/^(\d)\1{11}$/.test(utr)) {
+      return { ok: false, error: 'The entered UPI UTR appears invalid (repeated identical digits).', suspiciousReasons: [] };
+    }
+  } else if (!/^[A-Z0-9_-]{8,30}$/.test(utr)) {
+    return { ok: false, error: 'Enter a valid transaction reference ID.', suspiciousReasons: [] };
+  }
+  return { ok: true, error: null, suspiciousReasons: [] };
+}
+
+function normalizeConsignmentNumber(raw) {
+  return String(raw || '').toUpperCase().trim().replace(/\s+/g, '');
+}
+
+function validateBlueDartAwb(awb) {
+  if (!awb) return { ok: false, error: 'Blue Dart AWB / Tracking Number is mandatory.' };
+  if (/^(.)\1+$/.test(awb)) return { ok: false, error: 'The Blue Dart AWB tracking number appears invalid.' };
+  if (!/^(?=.*\d)[A-Z0-9]{8,20}$/.test(awb)) {
+    return { ok: false, error: 'Invalid Blue Dart AWB format. Enter an 8-20 character alphanumeric or numeric Blue Dart tracking number.' };
+  }
+  return { ok: true, error: null };
+}
+
+function validateTrackingUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return { ok: true, url: config.BLUE_DART_TRACKING_URL, error: null };
+  if (clean.length > 500) return { ok: false, url: '', error: 'Tracking link must be 500 characters or fewer.' };
+  try {
+    const parsed = new URL(clean);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return { ok: false, url: '', error: 'Order Tracking Link must start with https:// or http://.' };
+    }
+    return { ok: true, url: clean, error: null };
+  } catch (_) {
+    return { ok: false, url: '', error: 'Please enter a valid Order Tracking Link (starting with https:// or http://).' };
+  }
+}
+
+function syncExpiredSubscriptions() {
+  try {
+    const now = nowSql();
+    const expired = db.scalar(
+      "SELECT 1 FROM author_subscriptions WHERE status = 'active' AND expiry_date IS NOT NULL AND expiry_date <= ? LIMIT 1",
+      [now]
+    );
+    if (expired) {
+      db.run(
+        "UPDATE author_subscriptions SET status = 'expired' WHERE status = 'active' AND expiry_date IS NOT NULL AND expiry_date <= ?",
+        [now]
+      );
+    }
+  } catch (_) {}
+}
+
+function getActiveSubscription(authorId) {
+  syncExpiredSubscriptions();
+  return db.get(
+    `SELECT s.*, p.name AS plan_name, p.price AS plan_price, p.duration_days
+     FROM author_subscriptions s
+     INNER JOIN subscription_plans p ON p.id = s.plan_id
+     WHERE s.author_id = ? AND s.status = 'active' AND s.expiry_date > ?
+     ORDER BY s.expiry_date DESC LIMIT 1`,
+    [authorId, nowSql()]
+  );
+}
+
+function getPendingSubscription(authorId) {
+  return db.get(
+    `SELECT s.*, p.name AS plan_name, p.price AS plan_price, p.duration_days,
+            sp.utr_number, sp.amount AS paid_amount, sp.payment_date
+     FROM author_subscriptions s
+     INNER JOIN subscription_plans p ON p.id = s.plan_id
+     LEFT JOIN subscription_payments sp ON sp.subscription_id = s.id
+     WHERE s.author_id = ? AND s.status = 'pending'
+     ORDER BY s.created_at DESC LIMIT 1`,
+    [authorId]
+  );
+}
+
+function getLatestSubscription(authorId) {
+  const active = getActiveSubscription(authorId);
+  if (active) return active;
+  return db.get(
+    `SELECT s.*, p.name AS plan_name, p.price AS plan_price, p.duration_days,
+            sp.rejection_reason
+     FROM author_subscriptions s
+     INNER JOIN subscription_plans p ON p.id = s.plan_id
+     LEFT JOIN subscription_payments sp ON sp.subscription_id = s.id
+     WHERE s.author_id = ?
+     ORDER BY s.created_at DESC, s.id DESC LIMIT 1`,
+    [authorId]
+  );
+}
+
+function getSubscriptionRemainingDays(expiryDate) {
+  if (!expiryDate) return 0;
+  const ts = new Date(String(expiryDate).replace(' ', 'T')).getTime();
+  if (Number.isNaN(ts)) return 0;
+  const diff = ts - Date.now();
+  return diff <= 0 ? 0 : Math.ceil(diff / 86400000);
+}
+
+function createBooknestNotification(userId, orderId, orderItemId, eventType, title, message) {
+  const allowed = ['order_accepted', 'book_dispatched', 'tracking_added', 'order_delivered'];
+  if (!allowed.includes(eventType)) return;
+  db.run(
+    'INSERT INTO notifications (user_id, order_id, order_item_id, event_type, title, message) VALUES (?, ?, ?, ?, ?, ?)',
+    [userId, orderId, orderItemId, eventType, title, message]
+  );
+}
+
+function getUnreadNotificationsCount(userId) {
+  if (!userId || userId <= 0) return 0;
+  return Number(db.scalar('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0', [userId]) || 0);
+}
+
+function logPaymentAudit(paymentId, orderId, actorUserId, actorRole, action, details, ipAddress = '127.0.0.1') {
+  db.run(
+    'INSERT INTO payment_audit_logs (payment_id, order_id, actor_user_id, actor_role, action, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [paymentId || null, orderId, actorUserId || null, actorRole || 'system', action, details || null, ipAddress]
+  );
+}
+
+module.exports = {
+  url,
+  formatPrice,
+  formatDate,
+  nowSql,
+  addDaysSql,
+  coverUrl,
+  makeSlug,
+  statusBadgeClass,
+  statusLabel,
+  formatBadgeLabel,
+  getCartCount,
+  getAuthorByUser,
+  saveImageUpload,
+  savePdfUpload,
+  normalizeUtr,
+  validateUtrByMethod,
+  normalizeConsignmentNumber,
+  validateBlueDartAwb,
+  validateTrackingUrl,
+  syncExpiredSubscriptions,
+  getActiveSubscription,
+  getPendingSubscription,
+  getLatestSubscription,
+  getSubscriptionRemainingDays,
+  createBooknestNotification,
+  getUnreadNotificationsCount,
+  logPaymentAudit,
+};

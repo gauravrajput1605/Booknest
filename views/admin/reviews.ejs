@@ -1,0 +1,42 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Manage Book Reviews</h1>
+    <p class="small text-muted mb-0">Moderate customer ratings and reviews shown on book pages.</p>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Book</th><th>Reviewer</th><th>Rating</th><th>Comment</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+                <% if (reviews.length) { %>
+                    <% reviews.forEach(function (rev) { %>
+                        <tr>
+                            <td class="small fw-semibold"><%= rev.book_title %></td>
+                            <td class="small"><%= rev.customer_name %></td>
+                            <td class="text-warning small text-nowrap"><%= Number(rev.rating) %> / 5</td>
+                            <td class="small" style="max-width: 300px;"><%= rev.comment %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(rev.status) %>"><%= statusLabel(rev.status) %></span></td>
+                            <td class="text-nowrap">
+                                <form method="POST" action="/admin/reviews.php" class="d-inline">
+                                    <%- csrfField() %><input type="hidden" name="review_id" value="<%= Number(rev.id) %>">
+                                    <% if (rev.status === 'visible') { %>
+                                        <button type="submit" name="action" value="hide" class="btn btn-outline-secondary btn-sm">Hide</button>
+                                    <% } else { %>
+                                        <button type="submit" name="action" value="visible" class="btn btn-outline-success btn-sm">Show</button>
+                                    <% } %>
+                                    <button type="submit" name="action" value="delete" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete this review?');">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="6" class="text-center text-muted py-4">No reviews submitted yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

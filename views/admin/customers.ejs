@@ -1,0 +1,41 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Manage Customers</h1>
+    <p class="small text-muted mb-0">View registered readers, order counts, and account status.</p>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Customer</th><th>Location</th><th>Orders</th><th>Total Spent</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+                <% if (customers.length) { %>
+                    <% customers.forEach(function (cust) { %>
+                        <tr>
+                            <td><div class="fw-semibold"><%= cust.name %></div><div class="small text-muted"><%= cust.email %> &bull; <%= cust.phone || 'No phone' %></div></td>
+                            <td class="small text-muted"><%= [cust.city, cust.state].filter(Boolean).join(', ') || 'Not set' %></td>
+                            <td><%= Number(cust.order_count) %></td>
+                            <td class="fw-semibold"><%= formatPrice(cust.total_spent) %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(cust.status) %>"><%= statusLabel(cust.status) %></span></td>
+                            <td>
+                                <form method="POST" action="/admin/customers.php">
+                                    <%- csrfField() %><input type="hidden" name="user_id" value="<%= Number(cust.id) %>">
+                                    <% if (cust.status === 'active') { %>
+                                        <button type="submit" name="status" value="blocked" class="btn btn-outline-danger btn-sm">Block</button>
+                                    <% } else { %>
+                                        <button type="submit" name="status" value="active" class="btn btn-outline-success btn-sm">Activate</button>
+                                    <% } %>
+                                </form>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="6" class="text-center text-muted py-4">No customers registered yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

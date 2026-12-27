@@ -1,0 +1,61 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Book Publication Approvals</h1>
+        <p class="small text-muted mb-0">Review submitted books before they become visible in the public bookstore.</p>
+    </div>
+    <div class="btn-group btn-group-sm">
+        <a href="?status=pending" class="btn <%= filter === 'pending' ? 'btn-primary' : 'btn-outline-primary' %>">Pending</a>
+        <a href="?status=approved" class="btn <%= filter === 'approved' ? 'btn-primary' : 'btn-outline-primary' %>">Approved</a>
+        <a href="?status=rejected" class="btn <%= filter === 'rejected' ? 'btn-primary' : 'btn-outline-primary' %>">Rejected</a>
+        <a href="?status=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+    </div>
+</div>
+
+<% if (submissions.length) { %>
+    <% submissions.forEach(function (sub) { %>
+        <div class="bn-form-box mb-4 p-3 p-md-4">
+            <div class="row g-3 align-items-start">
+                <div class="col-md-2 text-center">
+                    <img src="<%= coverUrl(sub.cover_image) %>" alt="" style="max-height: 150px; max-width: 100%; border-radius: 4px; border: 1px solid #d6e6f5;">
+                </div>
+                <div class="col-md-6">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <h2 class="h6 fw-bold mb-0"><%= sub.title %></h2>
+                        <span class="badge bg-<%= statusBadgeClass(sub.submission_status) %>"><%= statusLabel(sub.submission_status) %></span>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        Author: <strong><%= sub.author_name %></strong> &bull;
+                        Category: <%= sub.category_name %> &bull; ISBN: <%= sub.isbn || 'N/A' %>
+                    </div>
+                    <p class="small mb-2" style="white-space: pre-line;"><%= sub.description %></p>
+                    <div class="small text-muted">
+                        <strong>eBook:</strong> <%= sub.ebook_price !== null ? formatPrice(sub.ebook_price) : 'Not enabled' %> |
+                        <strong>Physical:</strong> <%= sub.physical_price !== null ? formatPrice(sub.physical_price) + ' (Stock: ' + Number(sub.stock_quantity) + ')' : 'Not enabled' %>
+                    </div>
+                    <% if (sub.ebook_file) { %>
+                        <div class="mt-2"><a href="/download_ebook.php?book_id=<%= Number(sub.book_id) %>" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Inspect Submitted PDF</a></div>
+                    <% } %>
+                </div>
+                <div class="col-md-4">
+                    <form method="POST" action="/admin/submissions.php" class="p-3 bg-subtle-blue border rounded">
+                        <%- csrfField() %>
+                        <input type="hidden" name="submission_id" value="<%= Number(sub.id) %>">
+                        <input type="hidden" name="book_id" value="<%= Number(sub.book_id) %>">
+                        <label class="form-label small fw-semibold">Admin Remarks</label>
+                        <textarea name="admin_remarks" rows="2" class="form-control form-control-sm mb-2" placeholder="Optional feedback for author..."><%= sub.admin_remarks || '' %></textarea>
+                        <div class="d-flex gap-2">
+                            <button type="submit" name="decision" value="approved" class="btn btn-success btn-sm flex-fill">Approve</button>
+                            <button type="submit" name="decision" value="rejected" class="btn btn-danger btn-sm flex-fill">Reject</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    <% }); %>
+<% } else { %>
+    <div class="bn-form-box text-center py-5 text-muted">No submissions found for this filter.</div>
+<% } %>
+
+<%- include('../partials/dashboard_footer') %>

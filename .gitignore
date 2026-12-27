@@ -1,12 +1,21 @@
+# Dependencies
+node_modules/
+
 # Environment & local overrides
 .env
 .env.*
 !.env.example
 config/config.local.php
 
-# Runtime / test uploaded proofs & user files (keep seeded sample assets + .htaccess)
+# Runtime SQLite database (auto-initialized from database/schema.sqlite.sql on boot)
+database/*.sqlite
+database/*.sqlite-*
+database/*.db
+
+# Runtime / test uploaded proofs & user files (keep seeded sample assets)
 uploads/payment_screenshots/sc_*
 uploads/shipping_receipts/rcpt_*
+uploads/shipping_receipts/receipt_*
 uploads/subscription_proofs/sub_*
 uploads/author_qrs/qr_*
 !uploads/author_qrs/qr_author_1.png

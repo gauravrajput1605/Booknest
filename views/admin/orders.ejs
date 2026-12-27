@@ -1,0 +1,60 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Customer Orders</h1>
+    <p class="small text-muted mb-0">Physical book orders require Author approval before processing and shipping.</p>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Order #</th><th>Customer &amp; Shipping</th><th>Items</th><th>Total &amp; UTR</th><th>Verification</th><th>Order Status</th><th>Update</th></tr></thead>
+            <tbody>
+                <% if (orders.length) { %>
+                    <% orders.forEach(function (ord) {
+                        const awaitingAuthor = Number(ord.physical_count) > 0 && (Number(ord.pending_author_count) > 0 || Number(ord.rejected_author_count) > 0);
+                        const fid = 'ordform_' + Number(ord.id);
+                    %>
+                        <tr>
+                            <td>
+                                <div class="fw-semibold small"><%= ord.order_number %></div>
+                                <div class="small text-muted"><%= formatDate(ord.created_at) %></div>
+                                <form id="<%= fid %>" method="POST" action="/admin/orders.php" class="d-none">
+                                    <%- csrfField() %>
+                                    <input type="hidden" name="order_id" value="<%= Number(ord.id) %>">
+                                </form>
+                            </td>
+                            <td class="small">
+                                <div class="fw-semibold"><%= ord.customer_name %></div>
+                                <div class="text-muted"><%= ord.customer_email %></div>
+                                <% if (ord.shipping_address) { %><div class="text-muted mt-1"><%= ord.shipping_address %>, <%= ord.shipping_city %> - <%= ord.shipping_pincode %></div><% } %>
+                            </td>
+                            <td class="small" style="max-width: 220px;"><%= ord.items_summary %></td>
+                            <td class="small">
+                                <div class="fw-semibold"><%= formatPrice(ord.total_amount) %></div>
+                                <% if (ord.utr_number) { %><div class="text-muted">UTR: <code><%= ord.utr_number %></code></div><% } %>
+                            </td>
+                            <td class="small">
+                                <span class="badge bg-<%= statusBadgeClass(ord.verification_status || ord.payment_status) %>"><%= statusLabel(ord.verification_status || ord.payment_status) %></span>
+                                <% if (Number(ord.pending_author_count) > 0) { %><div class="text-primary fw-semibold mt-1">Awaiting Author Approval</div><% } %>
+                                <% if (ord.payment_id) { %><div class="mt-1"><a href="/admin/payments.php" class="small text-decoration-none">Review Proof</a></div><% } %>
+                            </td>
+                            <td style="width: 150px;">
+                                <select form="<%= fid %>" name="order_status" class="form-select form-select-sm">
+                                    <% ['placed', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'].forEach(function (st) { %>
+                                        <option value="<%= st %>" <%= ord.order_status === st ? 'selected' : '' %> <%= (awaitingAuthor && ['processing', 'shipped', 'delivered', 'completed'].includes(st)) ? 'disabled' : '' %>><%= statusLabel(st) %></option>
+                                    <% }); %>
+                                </select>
+                            </td>
+                            <td><button form="<%= fid %>" type="submit" class="btn btn-primary btn-sm">Save</button></td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="7" class="text-center text-muted py-4">No orders placed yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

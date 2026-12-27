@@ -1,0 +1,67 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Blue Dart Parcel Shipments</h1>
+        <p class="small text-muted mb-0">Monitor author-dispatched Blue Dart parcels, AWB tracking numbers, receipts, and correction requests.</p>
+    </div>
+    <div class="btn-group btn-group-sm">
+        <a href="?filter=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+        <a href="?filter=shipped" class="btn <%= filter === 'shipped' ? 'btn-primary' : 'btn-outline-primary' %>">Shipped</a>
+        <a href="?filter=delivered" class="btn <%= filter === 'delivered' ? 'btn-primary' : 'btn-outline-primary' %>">Delivered</a>
+        <a href="?filter=corrections" class="btn <%= filter === 'corrections' ? 'btn-primary' : 'btn-outline-primary' %>">Corrections (<%= pendingCorr %>)</a>
+    </div>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Order ID</th><th>Author &amp; Book</th><th>Consignment No</th><th>Dispatch Date</th><th>Receipt Image</th><th>Shipping Status</th><th>Actions</th></tr></thead>
+            <tbody>
+                <% if (shipments.length) { %>
+                    <% shipments.forEach(function (sh) { %>
+                        <tr>
+                            <td class="small"><div class="fw-semibold">#<%= sh.order_number %></div><div class="text-muted"><%= sh.customer_name %></div></td>
+                            <td class="small"><div class="fw-semibold"><%= sh.author_name %></div><div class="text-muted"><%= sh.book_title %></div></td>
+                            <td class="small">
+                                <code><%= sh.consignment_number %></code>
+                                <div class="text-muted"><%= sh.courier_service %></div>
+                                <% if (sh.shipping_notes) { %><div class="text-muted mt-1" style="max-width: 240px; white-space: pre-line;"><%= sh.shipping_notes %></div><% } %>
+                                <% if (sh.correction_status === 'pending_admin') { %><div class="text-primary fw-semibold mt-1">Correction requested: <%= sh.correction_reason %></div><% } else if (Number(sh.is_locked) === 0) { %><div class="text-info fw-semibold mt-1">Unlocked for Author Edit</div><% } %>
+                            </td>
+                            <td class="small"><%= formatDate(sh.dispatch_date) %></td>
+                            <td>
+                                <% if (sh.receipt_image) { %>
+                                    <a href="/view_shipping_receipt.php?shipment_id=<%= Number(sh.id) %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-receipt me-1"></i>Receipt</a>
+                                <% } else { %><span class="small text-muted">N/A</span><% } %>
+                            </td>
+                            <td><span class="badge bg-<%= statusBadgeClass(sh.shipping_status) %>"><%= statusLabel(sh.shipping_status) %></span></td>
+                            <td class="text-nowrap">
+                                <div class="d-flex flex-wrap gap-1">
+                                    <a href="<%= sh.tracking_url || BLUE_DART_TRACKING_URL %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Track</a>
+                                    <% if (sh.shipping_status === 'shipped') { %>
+                                        <form method="POST" action="/admin/shipping.php" class="d-inline">
+                                            <%- csrfField() %><input type="hidden" name="shipment_id" value="<%= Number(sh.id) %>">
+                                            <button type="submit" name="action" value="confirm_delivered" class="btn btn-success btn-sm">Mark Delivered</button>
+                                        </form>
+                                    <% } %>
+                                    <% if (sh.correction_status === 'pending_admin') { %>
+                                        <form method="POST" action="/admin/shipping.php" class="d-inline">
+                                            <%- csrfField() %><input type="hidden" name="shipment_id" value="<%= Number(sh.id) %>">
+                                            <button type="submit" name="action" value="approve_correction" class="btn btn-primary btn-sm">Unlock</button>
+                                            <button type="submit" name="action" value="reject_correction" class="btn btn-outline-danger btn-sm">Deny</button>
+                                        </form>
+                                    <% } %>
+                                </div>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="7" class="text-center text-muted py-4">No Blue Dart shipments found.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

@@ -1,0 +1,132 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Checkout</h1>
+        <p class="small text-muted mb-0">Choose Cashfree Payment Gateway or Cash on Delivery (Physical Books Only).</p>
+    </div>
+    <a href="/customer/cart.php" class="btn btn-outline-primary btn-sm">Back to Cart</a>
+</div>
+
+<div class="alert alert-info small mb-4">
+    <strong><i class="bi bi-shield-check me-1"></i>BookNest 0% Commission Checkout:</strong>
+    BookNest charges <strong>0% sales commission</strong>. Online payments go through Cashfree Easy Split, while physical-only book orders can also use Cash on Delivery.
+</div>
+
+<% if (errors.length) { %>
+    <div class="alert alert-danger small">
+        <ul class="mb-0 ps-3"><% errors.forEach(function (err) { %><li><%= err %></li><% }); %></ul>
+    </div>
+<% } %>
+
+<form method="POST" action="/customer/checkout.php">
+    <%- csrfField() %>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <% if (hasPhysical) { %>
+                <div class="bn-form-box mb-4">
+                    <h2 class="h6 fw-semibold mb-3">Delivery Address (Required for Physical Books)</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Recipient Name *</label>
+                            <input type="text" name="shipping_name" class="form-control" value="<%= shipping.shipping_name %>" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Phone Number *</label>
+                            <input type="text" name="shipping_phone" class="form-control" value="<%= shipping.shipping_phone %>" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Full Street Address *</label>
+                            <input type="text" name="shipping_address" class="form-control" value="<%= shipping.shipping_address %>" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">City *</label>
+                            <input type="text" name="shipping_city" class="form-control" value="<%= shipping.shipping_city %>" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">State *</label>
+                            <input type="text" name="shipping_state" class="form-control" value="<%= shipping.shipping_state %>" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Pincode *</label>
+                            <input type="text" name="shipping_pincode" class="form-control" value="<%= shipping.shipping_pincode %>" required>
+                        </div>
+                    </div>
+                </div>
+            <% } else { %>
+                <div class="bn-form-box mb-4">
+                    <h2 class="h6 fw-semibold mb-1">Digital Delivery (eBook Only)</h2>
+                    <p class="small text-muted mb-0">No shipping address is required. Pay using Cashfree Payment Gateway below to automatically unlock your eBooks.</p>
+                </div>
+            <% } %>
+
+            <div class="bn-form-box">
+                <h2 class="h6 fw-semibold mb-3">Payment Method</h2>
+                <div class="mb-3">
+                    <label for="paymentMethodSelect" class="form-label small fw-semibold">Payment Method *</label>
+                    <select id="paymentMethodSelect" name="payment_method" class="form-select" required>
+                        <option value="cashfree_sandbox" <%= selectedMethod === 'cashfree_sandbox' ? 'selected' : '' %>>
+                            Cashfree Payment Gateway (UPI QR + Easy Split) <%= cfSandboxConfigured ? '' : '(Configure Keys)' %>
+                        </option>
+                        <% if (hasPhysical && !hasEbook) { %>
+                            <option value="cod" <%= selectedMethod === 'cod' ? 'selected' : '' %>>Cash on Delivery (Physical Books Only)</option>
+                        <% } else if (hasPhysical && hasEbook) { %>
+                            <option value="cod" disabled>Cash on Delivery (Unavailable when cart includes eBooks)</option>
+                        <% } %>
+                    </select>
+                </div>
+
+                <% const isSingleAuthor = authorPayees.length === 1; %>
+                <div id="cashfreeSandboxNoticeBox" class="alert alert-info small <%= selectedMethod === 'cashfree_sandbox' ? '' : 'd-none' %> mb-0">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-info"><%= isSingleAuthor ? 'CASHFREE DIRECT AUTHOR PAYMENT' : 'CASHFREE SANDBOX + EASY SPLIT' %></span>
+                        <strong>
+                            <% if (isSingleAuthor) { %>
+                                One Order &rarr; One QR &rarr; Direct to Author <%= authorPayees[0].author_name %>
+                            <% } else { %>
+                                One Cart &rarr; One Order &rarr; One QR &rarr; <%= authorPayees.length %> Authors
+                            <% } %>
+                        </strong>
+                    </div>
+                    <% if (!cfSandboxConfigured) { %>
+                        <div class="text-danger fw-semibold">Sandbox credentials are not configured yet (Admin must add <code>CASHFREE_APP_ID</code> &amp; <code>CASHFREE_SECRET_KEY</code>).</div>
+                    <% } else if (isSingleAuthor) { %>
+                        <div>100% of this payment (<%= formatPrice(totalAmount) %>) directs to <strong><%= authorPayees[0].author_name %></strong> with <strong>0% BookNest commission</strong> via Cashfree Payment Gateway.</div>
+                    <% } else { %>
+                        <div>Creates one unified Cashfree order (<%= formatPrice(totalAmount) %>) across <%= authorPayees.length %> authors with <strong>0% BookNest commission</strong>.</div>
+                    <% } %>
+                </div>
+
+                <div id="codNoticeBox" class="alert alert-info small <%= selectedMethod === 'cod' ? '' : 'd-none' %> mb-0">
+                    <strong><i class="bi bi-cash-coin me-1"></i>Cash on Delivery Selected:</strong>
+                    You will pay <strong><%= formatPrice(totalAmount) %></strong> in cash when your physical book is delivered. Your order goes straight to the author for Blue Dart dispatch.
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="bn-form-box">
+                <h2 class="h6 fw-semibold mb-3">Order Review</h2>
+                <% items.forEach(function (item) { %>
+                    <div class="d-flex justify-content-between align-items-start small mb-2 pb-2 border-bottom">
+                        <div>
+                            <div class="fw-semibold"><%= item.title %></div>
+                            <div class="text-muted"><%= formatBadgeLabel(item.format_type) %> &times; <%= Number(item.quantity) %></div>
+                        </div>
+                        <div class="fw-semibold"><%= formatPrice(Number(item.unit_price) * Number(item.quantity)) %></div>
+                    </div>
+                <% }); %>
+
+                <div class="d-flex justify-content-between fw-bold fs-5 mt-3 mb-3">
+                    <span>Total Payable</span><span><%= formatPrice(totalAmount) %></span>
+                </div>
+
+                <button type="submit" id="checkoutSubmitBtn" class="btn btn-primary w-100 py-2" data-pay-amount="<%= formatPrice(totalAmount) %>">
+                    <i class="bi bi-lock-fill me-2"></i>Pay <%= formatPrice(totalAmount) %>
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<%- include('../partials/dashboard_footer') %>

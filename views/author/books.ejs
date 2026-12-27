@@ -1,0 +1,61 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">My Books &amp; Pricing</h1>
+        <p class="small text-muted mb-0">Update eBook and physical book prices, manage stock, and check approval status.</p>
+    </div>
+    <% if (activeSub) { %>
+        <a href="/author/submit_book.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Submit New Book</a>
+    <% } else { %>
+        <a href="/author/subscription.php" class="btn btn-danger btn-sm"><i class="bi bi-award me-1"></i>Renew Subscription to Publish</a>
+    <% } %>
+</div>
+
+<% if (!activeSub) { %>
+    <div class="alert alert-warning small mb-4">
+        <strong>Subscription Inactive / Expired:</strong> Your existing books remain safely preserved, but uploading new books or editing book details is disabled until you <a href="/author/subscription.php" class="fw-semibold">activate or renew your subscription</a>.
+    </div>
+<% } %>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Book</th><th>Category</th><th>eBook Price</th><th>Physical Price</th><th>Stock</th><th>Approval Status</th><th>Action</th></tr></thead>
+            <tbody>
+                <% if (books.length) { %>
+                    <% books.forEach(function (bk) { %>
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="<%= coverUrl(bk.cover_image) %>" alt="" style="width: 40px; height: 54px; object-fit: cover; border-radius: 4px;">
+                                    <div>
+                                        <div class="fw-semibold"><%= bk.title %></div>
+                                        <div class="small text-muted">ISBN: <%= bk.isbn || 'N/A' %></div>
+                                        <% if (bk.admin_remarks) { %><div class="small text-muted">Note: <%= bk.admin_remarks %></div><% } %>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="small"><%= bk.category_name %></td>
+                            <td><%- bk.ebook_price !== null ? formatPrice(bk.ebook_price) : '<span class="text-muted">Disabled</span>' %></td>
+                            <td><%- bk.physical_price !== null ? formatPrice(bk.physical_price) : '<span class="text-muted">Disabled</span>' %></td>
+                            <td><%- bk.physical_price !== null ? Number(bk.stock_quantity) : '<span class="text-muted">-</span>' %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(bk.status) %>"><%= statusLabel(bk.status) %></span></td>
+                            <td>
+                                <% if (activeSub) { %>
+                                    <a href="/author/edit_book.php?id=<%= Number(bk.id) %>" class="btn btn-outline-primary btn-sm">Edit / Manage Price</a>
+                                <% } else { %>
+                                    <span class="small text-muted">Subscription Required</span>
+                                <% } %>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="7" class="text-center text-muted py-4">No books submitted yet.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

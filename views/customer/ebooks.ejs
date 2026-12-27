@@ -1,0 +1,67 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">My Purchased eBooks</h1>
+    <p class="small text-muted mb-0">Download your eBook PDFs once your payment is verified.</p>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Book</th><th>Order #</th><th>Status</th><th>Downloads</th><th>Action</th></tr></thead>
+            <tbody>
+                <% if (ebooks.length) { %>
+                    <% ebooks.forEach(function (eb) {
+                        const canDownload = eb.ebook_access === 'unlocked' && eb.verification_status !== 'rejected' && eb.ebook_file;
+                    %>
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img src="<%= coverUrl(eb.cover_image) %>" alt="" style="width: 40px; height: 54px; object-fit: cover; border-radius: 4px;">
+                                    <div>
+                                        <div class="fw-semibold"><%= eb.title %></div>
+                                        <div class="small text-muted">by <%= eb.author_name %></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="small">
+                                <%= eb.order_number %>
+                                <div class="text-muted"><%= formatDate(eb.purchased_at) %></div>
+                            </td>
+                            <td>
+                                <span class="badge bg-<%= statusBadgeClass(eb.ebook_access) %>"><%= statusLabel(eb.ebook_access) %></span>
+                            </td>
+                            <td class="small">
+                                <%= Number(eb.download_count) %> times
+                                <% if (eb.last_downloaded_at) { %>
+                                    <div class="text-muted" style="font-size: 0.75rem;">Last: <%= formatDate(eb.last_downloaded_at) %></div>
+                                <% } %>
+                            </td>
+                            <td>
+                                <% if (canDownload) { %>
+                                    <a href="/download_ebook.php?book_id=<%= Number(eb.book_id) %>&order_id=<%= Number(eb.order_id) %>" class="btn btn-success btn-sm">
+                                        <i class="bi bi-download me-1"></i>Download PDF
+                                    </a>
+                                <% } else if (eb.ebook_access === 'revoked' || eb.verification_status === 'rejected') { %>
+                                    <span class="small text-danger fw-semibold">Access Revoked</span>
+                                <% } else if (eb.payment_status === 'failed') { %>
+                                    <span class="badge bg-danger">Payment Failed (Locked)</span>
+                                <% } else { %>
+                                    <span class="badge bg-warning text-dark">Pending Payment</span>
+                                <% } %>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            You have not purchased any eBooks yet. <a href="/books.php?format=ebook">Browse eBooks</a>
+                        </td>
+                    </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

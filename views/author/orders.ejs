@@ -1,0 +1,79 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Customer Orders &amp; Payment Verification</h1>
+        <p class="small text-muted mb-0">Verify customer payments made to your UPI QR / bank account to unlock eBooks or approve physical shipments.</p>
+    </div>
+    <div class="btn-group btn-group-sm">
+        <a href="?status=pending_author" class="btn <%= filter === 'pending_author' ? 'btn-primary' : 'btn-outline-primary' %>">Pending Approval</a>
+        <a href="?status=approved" class="btn <%= filter === 'approved' ? 'btn-primary' : 'btn-outline-primary' %>">Approved</a>
+        <a href="?status=rejected" class="btn <%= filter === 'rejected' ? 'btn-primary' : 'btn-outline-primary' %>">Rejected</a>
+        <a href="?status=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+    </div>
+</div>
+
+<% if (orders.length) { %>
+    <% orders.forEach(function (ord) { %>
+        <div class="bn-form-box mb-4 p-3 p-md-4">
+            <div class="row g-3 align-items-start">
+                <div class="col-lg-8">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="fw-bold">Order #<%= ord.order_number %></span>
+                        <span class="bn-format-pill"><%= formatBadgeLabel(ord.format_type) %></span>
+                        <span class="badge bg-<%= statusBadgeClass(ord.author_approval_status) %>"><%= statusLabel(ord.author_approval_status) %></span>
+                        <% if (Number(ord.is_suspicious) === 1) { %><span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>Flagged Suspicious</span><% } %>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        Book: <strong class="text-navy"><%= ord.book_title %></strong> &bull;
+                        Qty: <strong><%= Number(ord.quantity) %></strong> &bull;
+                        Direct Sale Amount: <strong class="text-success"><%= formatPrice(ord.subtotal) %> (100% Yours)</strong>
+                    </div>
+                    <div class="p-2 rounded bg-subtle-blue border small mb-2">
+                        <div><strong>Customer:</strong> <%= ord.customer_name %> &bull; <strong>Submitted:</strong> <%= formatDate(ord.submitted_at, true) %></div>
+                        <div>
+                            <% if (ord.payment_method === 'cod') { %>
+                                <strong>Payment Mode:</strong> <span class="badge bg-info text-dark">Cash on Delivery (Pay on Delivery)</span>
+                            <% } else { %>
+                                <strong>UTR / Ref:</strong> <code><%= ord.utr_number || 'N/A' %></code> (<%= String(ord.payment_method || '').toUpperCase() %>)
+                            <% } %>
+                        </div>
+                        <% if (ord.payment_id && ord.screenshot_path) { %>
+                            <div class="mt-2"><a href="/view_screenshot.php?payment_id=<%= Number(ord.payment_id) %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-image me-1"></i>Inspect Payment Screenshot</a></div>
+                        <% } %>
+                    </div>
+                    <% if (ord.format_type === 'physical' && ord.shipping_address) { %>
+                        <div class="small text-muted">
+                            <strong>Shipping To:</strong> <%= ord.shipping_name %> (<%= ord.shipping_phone %>) &mdash;
+                            <%= ord.shipping_address %>, <%= ord.shipping_city %>, <%= ord.shipping_state %> - <%= ord.shipping_pincode %>
+                        </div>
+                    <% } %>
+                </div>
+                <div class="col-lg-4">
+                    <% if (ord.author_approval_status === 'pending_author') { %>
+                        <form method="POST" action="/author/orders.php" class="p-3 rounded bg-subtle-blue border">
+                            <%- csrfField() %>
+                            <input type="hidden" name="order_item_id" value="<%= Number(ord.id) %>">
+                            <label class="form-label small fw-semibold">Author Verification Remarks</label>
+                            <textarea name="author_remarks" rows="2" class="form-control form-control-sm mb-2" placeholder="Optional note after verifying UTR &amp; screenshot..."></textarea>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="decision" value="approved" class="btn btn-success btn-sm flex-fill"><%= ord.format_type === 'ebook' ? 'Approve & Unlock eBook' : 'Approve for Shipping' %></button>
+                                <button type="submit" name="decision" value="rejected" class="btn btn-danger btn-sm flex-fill" onclick="return confirm('Reject this payment proof and cancel the order item?');">Reject</button>
+                            </div>
+                        </form>
+                    <% } else { %>
+                        <div class="p-3 rounded bg-subtle-blue border small">
+                            <div><strong>Decision:</strong> <%= statusLabel(ord.author_approval_status) %></div>
+                            <% if (ord.author_reviewed_at) { %><div class="text-muted">Reviewed: <%= formatDate(ord.author_reviewed_at, true) %></div><% } %>
+                            <% if (ord.author_remarks) { %><div class="mt-1">Note: <%= ord.author_remarks %></div><% } %>
+                        </div>
+                    <% } %>
+                </div>
+            </div>
+        </div>
+    <% }); %>
+<% } else { %>
+    <div class="bn-form-box text-center py-5 text-muted">No customer orders found in this view.</div>
+<% } %>
+
+<%- include('../partials/dashboard_footer') %>

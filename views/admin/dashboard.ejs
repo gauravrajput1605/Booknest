@@ -1,0 +1,97 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Admin Dashboard</h1>
+        <p class="small text-muted mb-0">Platform overview of customers, authors, book approvals, orders, and revenue.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/admin/reports.php#subscriptionsSection" class="btn btn-outline-primary btn-sm">Pending Subscriptions (<%= pendingSubs %>)</a>
+        <a href="/admin/submissions.php" class="btn btn-primary btn-sm">Review Pending Books (<%= totalPending %>)</a>
+    </div>
+</div>
+
+<% if (pendingSubs > 0) { %>
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div><i class="bi bi-award me-1"></i><strong><%= pendingSubs %></strong> author subscription <%= pendingSubs === 1 ? 'payment' : 'payments' %> awaiting Admin verification.</div>
+        <a href="/admin/reports.php?sub_status=pending#subscriptionsSection" class="btn btn-primary btn-sm fw-semibold">Verify Subscriptions</a>
+    </div>
+<% } %>
+
+<% if (flaggedPayments > 0) { %>
+    <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div><i class="bi bi-exclamation-triangle me-1"></i><strong><%= flaggedPayments %></strong> suspicious payment <%= flaggedPayments === 1 ? 'submission' : 'submissions' %> flagged for Admin review.</div>
+        <a href="/admin/payments.php?filter=flagged" class="btn btn-danger btn-sm">Inspect Flagged Payments</a>
+    </div>
+<% } %>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Customers</div><div class="bn-stat-value"><%= totalCustomers %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Authors</div><div class="bn-stat-value"><%= totalAuthors %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Active Subscribers</div><div class="bn-stat-value"><%= activeSubs %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Subscription Revenue</div><div class="bn-stat-value"><%= formatPrice(subRevenue) %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Published Books</div><div class="bn-stat-value"><%= totalPublished %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Pending Book Approvals</div><div class="bn-stat-value"><%= totalPending %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Pending Subscriptions</div><div class="bn-stat-value"><%= pendingSubs %></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Book Orders</div><div class="bn-stat-value"><%= totalOrders %></div></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="bn-table-wrap">
+            <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-semibold mb-0">Pending Book Approvals</h2>
+                <a href="/admin/submissions.php" class="small text-decoration-none">View All</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Book</th><th>Author</th><th>Submitted</th><th>Action</th></tr></thead>
+                    <tbody>
+                        <% if (pendingBooks.length) { %>
+                            <% pendingBooks.forEach(function (pb) { %>
+                                <tr>
+                                    <td><div class="fw-semibold"><%= pb.title %></div><div class="small text-muted"><%= pb.category_name %></div></td>
+                                    <td class="small"><%= pb.author_name %></td>
+                                    <td class="small text-muted"><%= formatDate(pb.submitted_at) %></td>
+                                    <td><a href="/admin/submissions.php" class="btn btn-outline-primary btn-sm">Review</a></td>
+                                </tr>
+                            <% }); %>
+                        <% } else { %>
+                            <tr><td colspan="4" class="text-center text-muted py-4">No pending book submissions.</td></tr>
+                        <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="bn-table-wrap">
+            <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-semibold mb-0">Recent Orders</h2>
+                <a href="/admin/orders.php" class="small text-decoration-none">Manage Orders</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Order #</th><th>Customer</th><th>Amount</th><th>Status</th></tr></thead>
+                    <tbody>
+                        <% if (recentOrders.length) { %>
+                            <% recentOrders.forEach(function (ro) { %>
+                                <tr>
+                                    <td class="small fw-semibold"><%= ro.order_number %></td>
+                                    <td class="small"><%= ro.customer_name %></td>
+                                    <td><%= formatPrice(ro.total_amount) %></td>
+                                    <td><span class="badge bg-<%= statusBadgeClass(ro.order_status) %>"><%= statusLabel(ro.order_status) %></span></td>
+                                </tr>
+                            <% }); %>
+                        <% } else { %>
+                            <tr><td colspan="4" class="text-center text-muted py-4">No orders yet.</td></tr>
+                        <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

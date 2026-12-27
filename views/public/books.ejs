@@ -1,0 +1,94 @@
+<%- include('../partials/navbar') %>
+
+<section class="bg-baby-blue border-bottom py-4">
+    <div class="container d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Browse Books</h1>
+            <p class="text-muted small mb-0">Search by title, author, or category and filter by eBook or Physical Book.</p>
+        </div>
+        <div class="btn-group btn-group-sm">
+            <a href="/books.php<%= (q || categoryId > 0) ? '?q=' + encodeURIComponent(q) + '&category=' + categoryId : '' %>" class="btn <%= format === '' ? 'btn-primary' : 'btn-outline-primary' %>">All Formats</a>
+            <a href="/books.php?format=ebook<%= q ? '&q=' + encodeURIComponent(q) : '' %><%= categoryId > 0 ? '&category=' + categoryId : '' %>" class="btn <%= format === 'ebook' ? 'btn-primary' : 'btn-outline-primary' %>">eBooks</a>
+            <a href="/books.php?format=physical<%= q ? '&q=' + encodeURIComponent(q) : '' %><%= categoryId > 0 ? '&category=' + categoryId : '' %>" class="btn <%= format === 'physical' ? 'btn-primary' : 'btn-outline-primary' %>">Physical Books</a>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <form method="GET" action="/books.php" class="bn-form-box mb-4 p-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-lg-3 col-md-6">
+                    <label for="searchInput" class="form-label small fw-semibold mb-1">Search</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="searchInput" name="q" class="form-control" placeholder="Title, author, or category..." value="<%= q %>">
+                    </div>
+                </div>
+
+                <div class="col-lg-3 col-md-6">
+                    <label for="categorySelect" class="form-label small fw-semibold mb-1">Category</label>
+                    <select id="categorySelect" name="category" class="form-select form-select-sm">
+                        <option value="0">All Categories</option>
+                        <% categories.forEach(function (cat) { %>
+                            <option value="<%= Number(cat.id) %>" <%= categoryId === Number(cat.id) ? 'selected' : '' %>><%= cat.name %></option>
+                        <% }); %>
+                    </select>
+                </div>
+
+                <div class="col-lg-2 col-md-4">
+                    <label for="formatSelect" class="form-label small fw-semibold mb-1">Format</label>
+                    <select id="formatSelect" name="format" class="form-select form-select-sm">
+                        <option value="" <%= format === '' ? 'selected' : '' %>>All Formats</option>
+                        <option value="ebook" <%= format === 'ebook' ? 'selected' : '' %>>eBook (PDF)</option>
+                        <option value="physical" <%= format === 'physical' ? 'selected' : '' %>>Physical Book</option>
+                        <option value="both" <%= format === 'both' ? 'selected' : '' %>>Print + eBook Bundle</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-2 col-md-4">
+                    <label for="sortSelect" class="form-label small fw-semibold mb-1">Sort By</label>
+                    <select id="sortSelect" name="sort" class="form-select form-select-sm">
+                        <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest First</option>
+                        <option value="title_asc" <%= sort === 'title_asc' ? 'selected' : '' %>>Title (A-Z)</option>
+                        <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>>Price: Low to High</option>
+                        <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>>Price: High to Low</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-2 col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
+                    <% if (q || categoryId > 0 || format || sort !== 'newest') { %>
+                        <a href="/books.php" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    <% } %>
+                </div>
+            </div>
+        </form>
+
+        <div class="d-flex justify-content-between align-items-center mb-3 small text-muted flex-wrap gap-2">
+            <span>
+                Showing <strong><%= books.length %></strong> published <%= books.length === 1 ? 'book' : 'books' %>
+                <% if (maxPrice > 0) { %> under <strong><%= formatPrice(maxPrice) %></strong><% } %>
+            </span>
+            <% if (q || categoryId > 0 || format || maxPrice > 0) { %>
+                <a href="/books.php" class="text-decoration-none">Clear Filters</a>
+            <% } %>
+        </div>
+
+        <% if (books.length) { %>
+            <div class="row g-4">
+                <% books.forEach(function (book) { %>
+                    <%- include('../partials/book_card', { book }) %>
+                <% }); %>
+            </div>
+        <% } else { %>
+            <div class="bn-form-box text-center py-5">
+                <p class="mb-2 fw-semibold">No matching books found.</p>
+                <p class="small text-muted mb-3">Try clearing your search or choosing a different category or format.</p>
+                <a href="/books.php" class="btn btn-outline-primary btn-sm">Show All Books</a>
+            </div>
+        <% } %>
+    </div>
+</section>
+
+<%- include('../partials/footer') %>

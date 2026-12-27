@@ -1,0 +1,141 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-info">CASHFREE SANDBOX ONLY</span>
+            <span class="badge bg-<%= esConfig.status === 'ACTIVE' ? 'success' : 'warning text-dark' %>">Easy Split: <%= esConfig.status %></span>
+        </div>
+        <h1 class="h4 fw-bold mb-0">Cashfree Sandbox &amp; Easy Split Management</h1>
+        <p class="small text-muted mb-0">Official Cashfree Sandbox integration, Easy Split activation, vendor onboarding, settlement simulation, and webhook logs.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form method="POST" action="/admin/cashfree.php"><%- csrfField() %><button type="submit" name="action" value="check_easy_split" class="btn btn-outline-primary btn-sm">Refresh Easy Split Status</button></form>
+        <form method="POST" action="/admin/cashfree.php"><%- csrfField() %><button type="submit" name="action" value="enable_easy_split" class="btn btn-primary btn-sm">Enable Easy Split (Sandbox API)</button></form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="bn-form-box h-100">
+            <h2 class="h6 fw-semibold mb-2">Sandbox Connection &amp; Environment</h2>
+            <div class="small mb-2"><strong>Environment:</strong> <code><%= cfCfg.env %></code> &bull; <strong>API Version:</strong> <code><%= cfCfg.apiVersion %></code></div>
+            <div class="small mb-2">
+                <strong>Connection Status:</strong>
+                <% if (cfCfg.isSandboxConfigured) { %>
+                    <span class="badge bg-success">Sandbox Keys Loaded (App ID: <%= cfCfg.appId.slice(0, 6) %>***)</span>
+                <% } else { %>
+                    <span class="badge bg-danger">Missing Sandbox Credentials</span>
+                <% } %>
+            </div>
+            <div class="small mb-2"><strong>Delivery Fee:</strong> <%= formatPrice(cfCfg.deliveryCharge) %></div>
+            <form method="POST" action="/admin/cashfree.php" class="row g-2 mt-2 pt-2 border-top" autocomplete="off">
+                <%- csrfField() %>
+                <input type="hidden" name="action" value="save_sandbox_env">
+                <div class="col-md-5"><label class="form-label small fw-semibold mb-1">Sandbox App ID</label><input type="text" name="cashfree_app_id" class="form-control form-control-sm" placeholder="TEST..." value="<%= cfCfg.isSandboxConfigured ? cfCfg.appId : '' %>" required></div>
+                <div class="col-md-5"><label class="form-label small fw-semibold mb-1">Sandbox Secret Key</label><input type="password" name="cashfree_secret_key" class="form-control form-control-sm" placeholder="<%= cfCfg.isSandboxConfigured ? 'Enter new key to replace' : 'cfsk_ma_test_...' %>" required></div>
+                <div class="col-md-2"><label class="form-label small fw-semibold mb-1">Delivery (<%= CURRENCY_SYMBOL %>)</label><input type="number" step="0.01" min="0" name="cashfree_delivery_charge" class="form-control form-control-sm" value="<%= cfCfg.deliveryCharge.toFixed(2) %>"></div>
+                <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-dark btn-sm">Save Sandbox Keys</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="bn-form-box h-100">
+            <h2 class="h6 fw-semibold mb-2">Easy Split Activation Status</h2>
+            <div class="mb-2">
+                <span class="badge bg-<%= esConfig.status === 'ACTIVE' ? 'success' : (esConfig.status === 'API_ERROR' ? 'danger' : 'warning text-dark') %> fs-6"><%= esConfig.status %></span>
+                <% if (esConfig.last_checked_at) { %><span class="small text-muted ms-2">Checked: <%= formatDate(esConfig.last_checked_at, true) %></span><% } %>
+            </div>
+            <% if (esConfig.last_error) { %><div class="small text-danger mb-2"><%= esConfig.last_error %></div><% } %>
+            <div class="row g-2 mt-2">
+                <div class="col-4"><div class="bn-stat-box"><div class="small text-muted">Test Orders</div><div class="bn-stat-value"><%= totalTestOrders %></div></div></div>
+                <div class="col-4"><div class="bn-stat-box"><div class="small text-muted">Paid</div><div class="bn-stat-value text-success"><%= successTestPays %></div></div></div>
+                <div class="col-4"><div class="bn-stat-box"><div class="small text-muted">Failed</div><div class="bn-stat-value text-danger"><%= failedTestPays %></div></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="bn-table-wrap mb-4">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="h6 fw-semibold mb-0">Cashfree Easy Split Author Vendors</h2>
+            <% if (serverOutboundIp) { %><div class="small text-muted">Server Outbound IP: <code><%= serverOutboundIp %></code></div><% } %>
+        </div>
+        <form method="POST" action="/admin/cashfree.php"><%- csrfField() %><button type="submit" name="action" value="retry_all_vendors" class="btn btn-primary btn-sm">Verify &amp; Retry All Authors</button></form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Author</th><th>Vendor ID</th><th>Status</th><th>Last API Note</th><th>Actions</th></tr></thead>
+            <tbody>
+                <% vendors.forEach(function (v) { %>
+                    <tr>
+                        <td class="small"><div class="fw-semibold"><%= v.pen_name %></div><div class="text-muted"><%= v.email %></div></td>
+                        <td><code><%= v.cashfree_vendor_id %></code></td>
+                        <td><span class="badge bg-<%= v.onboarding_status === 'ACTIVE' ? 'success' : (v.onboarding_status === 'API_ERROR' ? 'danger' : 'warning text-dark') %>"><%= v.onboarding_status %></span></td>
+                        <td class="small text-muted" style="max-width: 280px;"><%= String(v.last_api_response || '').slice(0, 140) %></td>
+                        <td class="text-nowrap">
+                            <form method="POST" action="/admin/cashfree.php" class="d-inline">
+                                <%- csrfField() %><input type="hidden" name="author_id" value="<%= Number(v.author_id) %>">
+                                <button type="submit" name="action" value="onboard_vendor" class="btn btn-primary btn-sm">Onboard</button>
+                                <button type="submit" name="action" value="sync_vendor" class="btn btn-outline-secondary btn-sm">Sync</button>
+                            </form>
+                        </td>
+                    </tr>
+                <% }); %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bn-table-wrap mb-4">
+    <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Cashfree Sandbox Orders</h2></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Order #</th><th>Customer</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+                <% if (cfOrders.length) { %>
+                    <% cfOrders.forEach(function (o) { %>
+                        <tr>
+                            <td class="small fw-semibold"><%= o.merchant_order_id %></td>
+                            <td class="small"><%= o.customer_name %> (<%= o.customer_email %>)</td>
+                            <td><%= formatPrice(o.order_amount) %></td>
+                            <td><span class="badge bg-<%= statusBadgeClass(o.payment_status) %>"><%= statusLabel(o.payment_status) %></span></td>
+                            <td>
+                                <form method="POST" action="/admin/cashfree.php" class="d-inline">
+                                    <%- csrfField() %><input type="hidden" name="merchant_order_id" value="<%= o.merchant_order_id %>">
+                                    <button type="submit" name="action" value="verify_cf_order" class="btn btn-outline-primary btn-sm">Verify Status</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %><tr><td colspan="5" class="text-center text-muted py-3">No Cashfree Sandbox orders yet.</td></tr><% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bn-table-wrap">
+    <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Recent Webhook Logs (<%= webhookLogs.length %>)</h2></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Time</th><th>Event</th><th>Order</th><th>Signature</th><th>Note</th></tr></thead>
+            <tbody>
+                <% if (webhookLogs.length) { %>
+                    <% webhookLogs.forEach(function (w) { %>
+                        <tr>
+                            <td class="small text-muted"><%= formatDate(w.created_at, true) %></td>
+                            <td class="small"><code><%= w.event_type %></code></td>
+                            <td class="small"><%= w.merchant_order_id || '-' %></td>
+                            <td><span class="badge bg-<%= Number(w.signature_valid) === 1 ? 'success' : 'danger' %>"><%= Number(w.signature_valid) === 1 ? 'VALID' : 'INVALID' %></span></td>
+                            <td class="small text-muted"><%= w.processing_note || '' %></td>
+                        </tr>
+                    <% }); %>
+                <% } else { %><tr><td colspan="5" class="text-center text-muted py-3">No webhooks received yet.</td></tr><% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

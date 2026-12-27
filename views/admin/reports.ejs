@@ -1,0 +1,166 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="mb-4">
+    <h1 class="h4 fw-bold mb-0">Subscription &amp; Business Reports</h1>
+    <p class="small text-muted mb-0">BookNest earns revenue exclusively through Author Subscriptions (<strong>0% commission</strong> on book sales).</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Registered Authors</div><div class="bn-stat-value"><%= totalAuthors %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Active Subscribers</div><div class="bn-stat-value text-success"><%= activeSubscribers %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Pending Subscriptions</div><div class="bn-stat-value text-primary"><%= pendingSubsCount %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Expired Subscriptions</div><div class="bn-stat-value text-danger"><%= expiredSubsCount %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">BookNest Subscription Revenue</div><div class="bn-stat-value"><%= formatPrice(subRevenue) %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Total Books Sold</div><div class="bn-stat-value"><%= Number(bookStats.total_books_sold) %></div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">eBook Sales (Author Direct)</div><div class="bn-stat-value"><%= Number(bookStats.ebook_units) %> (<%= formatPrice(bookStats.ebook_revenue) %>)</div></div></div>
+    <div class="col-6 col-xl-3"><div class="bn-stat-box"><div class="small text-muted">Physical Sales (Author Direct)</div><div class="bn-stat-value"><%= Number(bookStats.physical_units) %> (<%= formatPrice(bookStats.physical_revenue) %>)</div></div></div>
+</div>
+
+<!-- Subscription Management Section -->
+<div id="subscriptionsSection" class="bn-table-wrap mb-4">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="h6 fw-semibold mb-0">Subscription Management</h2>
+            <p class="small text-muted mb-0">Approve, reject, extend, or suspend author subscriptions.</p>
+        </div>
+        <div class="btn-group btn-group-sm flex-wrap">
+            <a href="?sub_status=all#subscriptionsSection" class="btn <%= subFilter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
+            <a href="?sub_status=pending#subscriptionsSection" class="btn <%= subFilter === 'pending' ? 'btn-primary' : 'btn-outline-primary' %>">Pending</a>
+            <a href="?sub_status=active#subscriptionsSection" class="btn <%= subFilter === 'active' ? 'btn-primary' : 'btn-outline-primary' %>">Active</a>
+            <a href="?sub_status=expired#subscriptionsSection" class="btn <%= subFilter === 'expired' ? 'btn-primary' : 'btn-outline-primary' %>">Expired</a>
+            <a href="?sub_status=rejected#subscriptionsSection" class="btn <%= subFilter === 'rejected' ? 'btn-primary' : 'btn-outline-primary' %>">Rejected</a>
+            <a href="?sub_status=suspended#subscriptionsSection" class="btn <%= subFilter === 'suspended' ? 'btn-primary' : 'btn-outline-primary' %>">Suspended</a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Author</th><th>Plan &amp; Amount</th><th>UTR &amp; Proof</th><th>Dates</th><th>Status</th><th>Admin Actions</th></tr></thead>
+            <tbody>
+                <% if (subscriptions.length) { %>
+                    <% subscriptions.forEach(function (s) { %>
+                        <tr>
+                            <td class="small"><div class="fw-semibold"><%= s.author_name %></div><div class="text-muted"><%= s.author_email %></div></td>
+                            <td class="small"><div class="fw-semibold"><%= s.plan_name %></div><div><%= formatPrice(s.paid_amount || s.plan_price) %> (<%= Number(s.duration_days) %>d)</div></td>
+                            <td class="small">
+                                <% if (s.utr_number) { %><code><%= s.utr_number %></code><br><% } %>
+                                <% if (s.sub_payment_id) { %><a href="/view_subscription_proof.php?payment_id=<%= Number(s.sub_payment_id) %>" target="_blank">View Proof</a><% } else { %><span class="text-muted">-</span><% } %>
+                            </td>
+                            <td class="small">
+                                <div>Start: <%= s.start_date ? formatDate(s.start_date) : '-' %></div>
+                                <div>Expiry: <%= s.expiry_date ? formatDate(s.expiry_date) : '-' %></div>
+                            </td>
+                            <td><span class="badge bg-<%= statusBadgeClass(s.status) %>"><%= statusLabel(s.status) %></span></td>
+                            <td>
+                                <form method="POST" action="/admin/reports.php" class="d-flex flex-wrap gap-1 align-items-center">
+                                    <%- csrfField() %>
+                                    <input type="hidden" name="subscription_id" value="<%= Number(s.id) %>">
+                                    <input type="text" name="admin_remarks" class="form-control form-control-sm" style="max-width: 150px;" placeholder="Remarks...">
+                                    <% if (s.status === 'pending') { %>
+                                        <button type="submit" name="action" value="approve_sub" class="btn btn-success btn-sm">Approve</button>
+                                        <button type="submit" name="action" value="reject_sub" class="btn btn-danger btn-sm">Reject</button>
+                                    <% } else { %>
+                                        <input type="number" name="extend_days" value="30" min="1" class="form-control form-control-sm" style="width: 65px;" title="Days to extend">
+                                        <button type="submit" name="action" value="extend_sub" class="btn btn-outline-primary btn-sm">Extend</button>
+                                        <% if (s.status === 'active') { %>
+                                            <button type="submit" name="action" value="suspend_sub" class="btn btn-outline-dark btn-sm">Suspend</button>
+                                        <% } %>
+                                    <% } %>
+                                </form>
+                            </td>
+                        </tr>
+                    <% }); %>
+                <% } else { %>
+                    <tr><td colspan="6" class="text-center text-muted py-4">No subscription records match this filter.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Subscription Plans Management -->
+<div id="plansSection" class="row g-4 mb-4">
+    <div class="col-lg-4">
+        <div class="bn-form-box">
+            <h2 class="h6 fw-semibold mb-3">Create Subscription Plan</h2>
+            <form method="POST" action="/admin/reports.php">
+                <%- csrfField() %>
+                <input type="hidden" name="action" value="create_plan">
+                <div class="mb-2"><label class="form-label small fw-semibold">Plan Name *</label><input type="text" name="name" class="form-control form-control-sm" required></div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label small fw-semibold">Price (<%= CURRENCY_SYMBOL %>) *</label><input type="number" step="0.01" min="1" name="price" class="form-control form-control-sm" required></div>
+                    <div class="col-6"><label class="form-label small fw-semibold">Days *</label><input type="number" min="1" name="duration_days" class="form-control form-control-sm" required></div>
+                </div>
+                <div class="mb-2"><label class="form-label small fw-semibold">Description</label><textarea name="description" rows="2" class="form-control form-control-sm"></textarea></div>
+                <div class="form-check mb-3"><input type="checkbox" name="is_active" value="1" class="form-check-input" id="newPlanAct" checked><label class="form-check-label small" for="newPlanAct">Active &amp; Available</label></div>
+                <button type="submit" class="btn btn-primary btn-sm w-100">Create Plan</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="bn-table-wrap">
+            <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Subscription Plans Management</h2></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Name</th><th>Price</th><th>Days</th><th>Active</th><th>Save</th></tr></thead>
+                    <tbody>
+                        <% plans.forEach(function (pl) { const fid = 'pl_' + Number(pl.id); %>
+                            <tr>
+                                <td>
+                                    <form id="<%= fid %>" method="POST" action="/admin/reports.php" class="d-none">
+                                        <%- csrfField() %><input type="hidden" name="action" value="update_plan"><input type="hidden" name="plan_id" value="<%= Number(pl.id) %>">
+                                    </form>
+                                    <input form="<%= fid %>" type="text" name="name" class="form-control form-control-sm" value="<%= pl.name %>" required>
+                                    <input form="<%= fid %>" type="text" name="description" class="form-control form-control-sm mt-1" value="<%= pl.description || '' %>" placeholder="Description">
+                                </td>
+                                <td style="width: 100px;"><input form="<%= fid %>" type="number" step="0.01" min="1" name="price" class="form-control form-control-sm" value="<%= pl.price %>" required></td>
+                                <td style="width: 85px;"><input form="<%= fid %>" type="number" min="1" name="duration_days" class="form-control form-control-sm" value="<%= Number(pl.duration_days) %>" required></td>
+                                <td class="text-center"><input form="<%= fid %>" type="checkbox" name="is_active" value="1" class="form-check-input" <%= Number(pl.is_active) === 1 ? 'checked' : '' %>></td>
+                                <td><button form="<%= fid %>" type="submit" class="btn btn-outline-primary btn-sm">Update</button></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sales Analytics (0% Commission) -->
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="bn-table-wrap">
+            <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Sales by Book (100% Author Revenue)</h2></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Book</th><th>Author</th><th>Units</th><th>Direct Sales</th></tr></thead>
+                    <tbody>
+                        <% if (salesByBook.length) { %>
+                            <% salesByBook.forEach(function (sb) { %>
+                                <tr><td class="small fw-semibold"><%= sb.title %></td><td class="small"><%= sb.author_name %></td><td class="small"><%= Number(sb.units_sold) %></td><td class="fw-semibold text-success"><%= formatPrice(sb.gross_sales) %></td></tr>
+                            <% }); %>
+                        <% } else { %><tr><td colspan="4" class="text-center text-muted py-3">No verified book sales yet.</td></tr><% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="bn-table-wrap">
+            <div class="p-3 border-bottom"><h2 class="h6 fw-semibold mb-0">Sales by Author (0% BookNest Commission)</h2></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Author</th><th>Total Books Sold</th><th>Direct Sales Revenue</th></tr></thead>
+                    <tbody>
+                        <% if (salesByAuthor.length) { %>
+                            <% salesByAuthor.forEach(function (sa) { %>
+                                <tr><td class="fw-semibold small"><%= sa.author_name %></td><td class="small"><%= Number(sa.units_sold) %></td><td class="fw-semibold text-success"><%= formatPrice(sa.direct_sales) %></td></tr>
+                            <% }); %>
+                        <% } else { %><tr><td colspan="3" class="text-center text-muted py-3">No verified author sales yet.</td></tr><% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>
