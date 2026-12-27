@@ -75,8 +75,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $old['qualification'] ?: null,
                     $old['bank_details'] ?: null,
                 ]);
-
+                $authorId = (int)$pdo->lastInsertId();
                 $pdo->commit();
+
+                try {
+                    cashfree_sandbox_ensure_vendor_row($pdo, $authorId);
+                    if (cashfree_sandbox_is_configured()) {
+                        cashfree_sandbox_onboard_vendor($pdo, $authorId);
+                    }
+                } catch (Throwable $e) {
+                    // Non-blocking: vendor ID BN_AUTHOR_00X created and retries automatically at checkout/admin
+                }
                 set_flash('success', 'Author account registered! Please log in and choose a subscription plan to start publishing books (0% sales commission).');
                 redirect(url('login.php'));
             } catch (Throwable $e) {

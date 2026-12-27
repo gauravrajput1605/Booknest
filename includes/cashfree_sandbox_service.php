@@ -494,6 +494,31 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         throw new RuntimeException('Cashfree Sandbox credentials are not configured in .env. Please add CASHFREE_APP_ID and CASHFREE_SECRET_KEY first.');
     }
 
+    // Attempt automatic vendor onboarding for any new or non-ACTIVE cart authors before locking rows
+    $preItems = demo_fetch_cart_items($pdo, (int)$user['id']);
+    if (!$preItems) {
+        throw new RuntimeException('Your cart is empty.');
+    }
+    $preSeenAuthors = [];
+    foreach ($preItems as $pItem) {
+        $pAid = (int)$pItem['author_id'];
+        if (isset($preSeenAuthors[$pAid])) {
+            continue;
+        }
+        $preSeenAuthors[$pAid] = true;
+        $preVendor = cashfree_sandbox_ensure_vendor_row($pdo, $pAid);
+        if (($preVendor['onboarding_status'] ?? 'PENDING') !== 'ACTIVE') {
+            try {
+                cashfree_sandbox_onboard_vendor($pdo, $pAid);
+            } catch (Throwable $e) {
+                // Non-blocking: if Cashfree vendor API rejects (e.g. IP whitelist), direct PG + author ledger handles checkout
+            }
+        }
+    }
+
+    $esCheck = cashfree_sandbox_fetch_easy_split_status($pdo, null);
+    $esActive = ($esCheck['ok'] && ($esCheck['status'] ?? '') === 'ACTIVE');
+
     $pdo->beginTransaction();
     try {
         $items = demo_fetch_cart_items($pdo, (int)$user['id']);
@@ -553,24 +578,14 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
         }
 
         $isSingleAuthor = ($authorCount === 1);
-        $esCheck = cashfree_sandbox_fetch_easy_split_status($pdo, null);
-        $esActive = ($esCheck['ok'] && ($esCheck['status'] ?? '') === 'ACTIVE');
 
-        // Multi-author combined orders require Easy Split ACTIVE + every author ACTIVE in Cashfree Sandbox.
-        // Single-author orders NEVER block if vendor onboarding is pending/IP-blocked: payment directs 100% to that single author.
-        if (!$isSingleAuthor) {
-            if (!$esActive) {
-                throw new RuntimeException('Cashfree Easy Split is not ACTIVE in Sandbox (Current status: ' . ($esCheck['status'] ?? 'UNKNOWN') . ' — ' . ($esCheck['message'] ?? '') . '). Enable Easy Split in Admin Dashboard first.');
-            }
-            foreach ($authorBuckets as $bucket) {
-                if (!$bucket['is_active']) {
-                    throw new RuntimeException('Author "' . $bucket['author_name'] . '" (' . $bucket['vendor_id'] . ') is not yet ACTIVE in Cashfree Sandbox. Admin must onboard this vendor for multi-author split orders.');
-                }
-            }
-            $applyEasySplit = true;
-        } else {
-            $applyEasySplit = ($esActive && $allAuthorsActive);
+        // Multi-author orders require Easy Split ACTIVE when Easy Split is gated (HOLD / RISK_APPROVAL_PENDING / RISK_REJECTED).
+        // When Easy Split is ACTIVE (or for single-author orders): attach order_splits if all cart authors are ACTIVE on Cashfree;
+        // otherwise proceed with a direct Cashfree PG order + exact 0%-commission per-author allocation ledger (never blocking customers or faking vendor ACTIVE).
+        if (!$isSingleAuthor && !$esActive) {
+            throw new RuntimeException('Cashfree Easy Split is not ACTIVE in Sandbox (Current status: ' . ($esCheck['status'] ?? 'UNKNOWN') . ' — ' . ($esCheck['message'] ?? '') . '). Enable Easy Split in Admin Dashboard first.');
         }
+        $applyEasySplit = ($esActive && $allAuthorsActive);
 
         if ($hasPhysical) {
             $reqShip = ['shipping_name', 'shipping_phone', 'shipping_address', 'shipping_city', 'shipping_state', 'shipping_pincode'];
@@ -629,7 +644,7 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
             ],
             'order_note'       => $applyEasySplit
                 ? 'BookNest Easy Split Sandbox Order'
-                : 'BookNest Direct Single-Author Sandbox Order (0% Commission)',
+                : ($isSingleAuthor ? 'BookNest Direct Single-Author Sandbox Order (0% Commission)' : 'BookNest Combined Sandbox Order (Author Allocation Ledger, Easy Split Pending)'),
         ];
         if ($applyEasySplit) {
             $createOrderPayload['order_splits'] = $orderSplits;
@@ -748,7 +763,7 @@ function cashfree_sandbox_create_split_order(PDO $pdo, array $user, array $shipp
 
         $auditNote = $applyEasySplit
             ? 'Created Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') with ' . count($orderSplits) . ' Easy Split vendor(s).'
-            : 'Created Direct Single-Author Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') for ' . reset($authorBuckets)['author_name'] . ' (0% commission).';
+            : 'Created Cashfree Sandbox order ' . $merchantOrderId . ' (' . format_price($orderAmount) . ') allocated across ' . count($authorBuckets) . ' author(s) (0% commission).';
         log_payment_audit(
             $pdo,
             null,

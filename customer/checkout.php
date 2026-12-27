@@ -372,12 +372,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
                     <?php elseif (($cfEsCached['status'] ?? '') !== 'ACTIVE'): ?>
                         <div class="text-danger fw-semibold">Easy Split Sandbox status is <code><?= e($cfEsCached['status'] ?? 'NOT_CHECKED') ?></code>. Admin must activate Easy Split before multi-author split checkout.</div>
                     <?php elseif ($cfInactiveVendors): ?>
-                        <div class="text-danger fw-semibold">
-                            Multi-author split checkout requires every cart author to be <code>ACTIVE</code> in Cashfree Sandbox:
-                            <?php foreach ($cfInactiveVendors as $iv): ?>
-                                <div>&bull; <?= e($iv['author_name']) ?> (<code><?= e($iv['cashfree_vendor_id']) ?></code>): <code><?= e($iv['onboarding_status']) ?></code></div>
-                            <?php endforeach; ?>
-                        </div>
+                        <div>Creates one unified Cashfree order (<?= e(format_price($totalAmount)) ?><?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? ' + ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '' ?>) across <?= count($authorPayees) ?> authors and allocates each author's exact share (<strong>0% BookNest commission</strong>).</div>
                     <?php else: ?>
                         Creates one Cashfree Sandbox order with Easy Split <code>order_splits</code> across <?= count($authorPayees) ?> authors (<?= CASHFREE_DELIVERY_CHARGE > 0 && $hasPhysical ? 'incl. ' . format_price(CASHFREE_DELIVERY_CHARGE) . ' delivery fee' : '0% BookNest commission' ?>) and generates one UPI QR checkout session.
                     <?php endif; ?>

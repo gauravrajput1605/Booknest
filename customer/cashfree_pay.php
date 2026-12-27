@@ -96,7 +96,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
             <span class="badge bg-info">CASHFREE SANDBOX MODE</span>
-            <span class="badge bg-success"><?= !empty($cfOrder['easy_split_applied']) ? 'EASY SPLIT' : 'DIRECT TO AUTHOR' ?></span>
+            <span class="badge bg-success"><?= !empty($cfOrder['easy_split_applied']) ? 'EASY SPLIT' : (count($allocations) > 1 ? 'MULTI-AUTHOR ALLOCATION' : 'DIRECT TO AUTHOR') ?></span>
             <span class="small text-muted">Order #<?= e($cfOrder['merchant_order_id']) ?></span>
         </div>
         <h1 class="h4 fw-bold mb-0">Complete Payment</h1>
@@ -109,7 +109,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 border-bottom mb-3">
             <div>
                 <span class="badge bg-success me-1">PAID (SANDBOX)</span>
-                <span class="badge bg-info">CASHFREE EASY SPLIT</span>
+                <span class="badge bg-info"><?= !empty($cfOrder['easy_split_applied']) ? 'CASHFREE EASY SPLIT' : '0% BOOKNEST COMMISSION' ?></span>
                 <h2 class="h5 fw-bold mt-2 mb-1 text-success">Cashfree Sandbox Payment Verified! Your books are unlocked.</h2>
                 <div class="small text-muted">
                     CF Order ID: <code><?= e($cfOrder['cf_order_id'] ?: '-') ?></code> &bull;
@@ -261,7 +261,7 @@ require_once __DIR__ . '/../includes/dashboard_sidebar.php';
 
             <div class="bn-form-box">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h2 class="h6 fw-semibold mb-0"><?= !empty($cfOrder['easy_split_applied']) ? 'Easy Split Vendor Allocations' : 'Direct Author Payment Allocation (Single Author)' ?></h2>
+                    <h2 class="h6 fw-semibold mb-0"><?= !empty($cfOrder['easy_split_applied']) ? 'Easy Split Vendor Allocations' : (count($allocations) > 1 ? 'Author Payment Allocations (0% Commission)' : 'Direct Author Payment Allocation (Single Author)') ?></h2>
                     <span class="badge bg-success">0% BookNest Commission</span>
                 </div>
                 <?php foreach ($allocations as $al): ?>
