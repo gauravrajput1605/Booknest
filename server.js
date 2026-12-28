@@ -88,11 +88,21 @@ async function createApp() {
 }
 
 if (require.main === module) {
+  const emailService = require('./src/services/emailService');
   createApp()
     .then((app) => {
       app.listen(config.PORT, '0.0.0.0', () => {
         console.log(`BookNest Node.js + SQLite server listening on http://0.0.0.0:${config.PORT}`);
       });
+      const retryTimer = setInterval(() => {
+        emailService.retryFailedEmails(10).catch(() => {});
+      }, 10 * 60 * 1000);
+      if (retryTimer.unref) retryTimer.unref();
+
+      const reminderTimer = setInterval(() => {
+        emailService.sendAuthorSubscriptionExpiryReminders().catch(() => {});
+      }, 6 * 60 * 60 * 1000);
+      if (reminderTimer.unref) reminderTimer.unref();
     })
     .catch((err) => {
       console.error('Failed to start BookNest:', err);

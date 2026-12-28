@@ -106,12 +106,26 @@ async function initDb() {
         recipient_email TEXT NOT NULL,
         subject TEXT NOT NULL,
         email_type TEXT NOT NULL,
+        event_key TEXT DEFAULT NULL,
         order_number TEXT DEFAULT NULL,
+        html_body TEXT DEFAULT NULL,
+        text_body TEXT DEFAULT NULL,
         status TEXT NOT NULL DEFAULT 'logged',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        last_attempt_at TEXT DEFAULT NULL,
         error_message TEXT DEFAULT NULL,
         preview_note TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
       );`);
+      const mailCols = all('PRAGMA table_info(email_logs)').map((c) => c.name);
+      if (!mailCols.includes('event_key')) {
+        dbInstance.run('ALTER TABLE email_logs ADD COLUMN event_key TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE email_logs ADD COLUMN html_body TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE email_logs ADD COLUMN text_body TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE email_logs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;');
+        dbInstance.run('ALTER TABLE email_logs ADD COLUMN last_attempt_at TEXT DEFAULT NULL;');
+        migrated = true;
+      }
       if (seedDemoPasswordsIfNeeded() || migrated) {
         persistToDisk();
       }

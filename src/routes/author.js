@@ -6,6 +6,7 @@ const db = require('../db');
 const h = require('../helpers');
 const mw = require('../middleware');
 const cashfree = require('../services/cashfreeSandbox');
+const emailService = require('../services/emailService');
 
 const router = express.Router();
 router.use(mw.requireRole('author'));
@@ -79,6 +80,7 @@ router.get(['/dashboard.php', '/dashboard', '/'], (req, res) => {
     'SELECT title, message, created_at FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC, id DESC LIMIT 1',
     [user.id]
   );
+  emailService.sendAuthorSubscriptionExpiryReminders(mw.getBaseAppUrl(req)).catch(() => {});
 
   renderAuthor(req, res, 'author/dashboard', {
     pageTitle: `Author Dashboard - ${config.APP_NAME}`,
@@ -547,7 +549,7 @@ router.all(['/edit_book.php', '/edit_book'], mw.upload.fields([{ name: 'cover_im
   });
 });
 
-router.all(['/orders.php', '/orders'], (req, res) => {
+router.all(['/orders.php', '/orders'], async (req, res) => {
   const user = req.currentUser;
   const author = getOrCreateAuthor(user);
   const authorId = author.id;
@@ -560,6 +562,7 @@ router.all(['/orders.php', '/orders'], (req, res) => {
 
     if (orderItemId > 0 && ['approved', 'rejected'].includes(decision)) {
       try {
+        let sendApprovedEmail = false;
         db.transaction(() => {
           const item = db.get(
             `SELECT oi.*, o.order_number, o.order_status, o.user_id AS customer_id, b.author_id, b.title,
@@ -594,6 +597,7 @@ router.all(['/orders.php', '/orders'], (req, res) => {
             if (item.format_type === 'physical') {
               h.createBooknestNotification(item.customer_id, item.order_id, orderItemId, 'order_accepted', 'Order Accepted by Author', `Author ${author.pen_name} accepted Order #${item.order_number} for "${item.title}" and is preparing it for courier dispatch.`);
             }
+            sendApprovedEmail = true;
             mw.setFlash(req, 'success', item.format_type === 'ebook' ? 'Payment verified and eBook unlocked for customer.' : 'Physical book order approved. You can now enter courier & tracking details in Shipping & Courier.');
           } else {
             const newAccess = item.format_type === 'ebook' ? 'revoked' : item.ebook_access;
@@ -612,6 +616,9 @@ router.all(['/orders.php', '/orders'], (req, res) => {
             mw.setFlash(req, 'warning', 'Customer order payment rejected.');
           }
         });
+        if (sendApprovedEmail) {
+          await emailService.sendOrderApprovedEmail(orderItemId, mw.getBaseAppUrl(req));
+        }
       } catch (err) {
         mw.setFlash(req, 'danger', err.message);
       }
@@ -644,7 +651,7 @@ router.all(['/orders.php', '/orders'], (req, res) => {
   });
 });
 
-router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (req, res) => {
+router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), async (req, res) => {
   const user = req.currentUser;
   const author = getOrCreateAuthor(user);
   const authorId = author.id;
@@ -697,6 +704,7 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
       }
 
       let newlySavedReceipt = null;
+      let dispatchedShipmentId = 0;
       try {
         db.transaction(() => {
           const item = db.get(
@@ -729,12 +737,14 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
                receipt_image=?, receipt_sha256=?, dispatch_date=?, is_locked=1, correction_requested=0, correction_status='none' WHERE id=?`,
               [courierService, consignment, urlCheck.url, shippingNotes || null, savedReceipt, receiptSha, dispatchDate, existingShip.id]
             );
+            dispatchedShipmentId = Number(existingShip.id);
           } else {
-            db.run(
+            const shIns = db.run(
               `INSERT INTO order_shipments (order_id, order_item_id, author_id, courier_service, consignment_number, tracking_url, shipping_notes, receipt_image, receipt_sha256, dispatch_date, shipping_status, is_locked)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'shipped', 1)`,
               [item.order_id, orderItemId, authorId, courierService, consignment, urlCheck.url, shippingNotes || null, savedReceipt, receiptSha, dispatchDate]
             );
+            dispatchedShipmentId = Number(shIns.lastInsertRowid);
           }
 
           const unshipped = Number(db.scalar(
@@ -748,6 +758,9 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
           h.createBooknestNotification(item.customer_id, item.order_id, orderItemId, 'book_dispatched', `Book Dispatched via ${courierService}`, `Your book "${item.book_title}" (Order #${item.order_number}) was dispatched by ${author.pen_name} on ${h.formatDate(dispatchDate)} via ${courierService}.`);
           h.createBooknestNotification(item.customer_id, item.order_id, orderItemId, 'tracking_added', `Tracking Number Added: ${consignment}`, `${courierService} tracking number ${consignment} was added for Order #${item.order_number}. Track your order from My Orders.`);
         });
+        if (dispatchedShipmentId > 0) {
+          await emailService.sendOrderShippedEmail(dispatchedShipmentId, mw.getBaseAppUrl(req));
+        }
         mw.setFlash(req, 'success', `${courierService} shipping details saved (Tracking: ${consignment}). Order marked Shipped and customer notified.`);
       } catch (err) {
         cleanupTempFiles(req.file);
@@ -805,6 +818,7 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
             }
             h.createBooknestNotification(ship.customer_id, ship.order_id, ship.order_item_id, 'order_delivered', 'Order Delivered', `Your physical book "${ship.book_title}" (Order #${ship.order_number}, Consignment ${ship.consignment_number}) has been confirmed delivered.`);
           });
+          await emailService.sendOrderDeliveredEmail(shipmentId, mw.getBaseAppUrl(req));
           mw.setFlash(req, 'success', 'Delivery confirmed and customer notified.');
         } catch (err) {
           mw.setFlash(req, 'danger', err.message);

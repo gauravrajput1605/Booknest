@@ -600,7 +600,10 @@ async function verifyOrderPayment(merchantOrderId, actorUserId = 0) {
   }
   const state = applyVerifiedPaymentState(merchantOrderId, ordRes.data, list, actorUserId);
   if (state && state.status === 'PAID' && state.orderId) {
-    try { await emailService.sendOrderConfirmationEmail(state.orderId); } catch (_) {}
+    try {
+      await emailService.sendOrderConfirmationEmail(state.orderId);
+      await emailService.sendAuthorNewOrderEmails(state.orderId, 'Paid via Cashfree');
+    } catch (_) {}
   }
   return state;
 }
@@ -664,11 +667,15 @@ function handleWebhook(headers, rawBody) {
     if (merchantOrderId.startsWith('BN-SUB-')) {
       const r = applySubscriptionPaymentState(merchantOrderId, ordNode, payNode ? [payNode] : []);
       note = `Subscription ${merchantOrderId} -> ${r.status}`;
+      if (r && r.status === 'PAID' && r.subscriptionId) {
+        emailService.sendAuthorSubscriptionActivatedEmail(r.subscriptionId).catch(() => {});
+      }
     } else {
       const r = applyVerifiedPaymentState(merchantOrderId, ordNode, payNode ? [payNode] : [], 0);
       note = `Order ${merchantOrderId} -> ${r.status}`;
       if (r && r.status === 'PAID' && r.orderId) {
         emailService.sendOrderConfirmationEmail(r.orderId).catch(() => {});
+        emailService.sendAuthorNewOrderEmails(r.orderId, 'Paid via Cashfree').catch(() => {});
       }
     }
   } else if (['VENDOR_SETTLEMENT_INITIATED', 'VENDOR_SETTLEMENT_SUCCESS', 'VENDOR_SETTLEMENT_FAILED'].includes(eventType)) {
@@ -912,7 +919,7 @@ function applySubscriptionPaymentState(merchantOrderId, cfOrderData, cfPaymentsL
         [subscriptionId, cfPayId, bankRef, JSON.stringify({ order: cfOrderData, payment: latestPayment }), row.id]
       );
       h.markAuthorTrialCompletedOnSubscribe(authorId, row.plan_name);
-      return { status: 'PAID', message: `Subscription activated until ${h.formatDate(expiryDate)}!` };
+      return { status: 'PAID', subscriptionId, message: `Subscription activated until ${h.formatDate(expiryDate)}!` };
     }
 
     if (['FAILED', 'CANCELLED', 'USER_DROPPED'].includes(cfPayStatus) || ['EXPIRED', 'TERMINATED'].includes(cfOrderStatus)) {
@@ -935,7 +942,11 @@ async function verifySubscriptionPayment(merchantOrderId, authorId) {
     if (Array.isArray(payRes.data)) list = payRes.data;
     else if (payRes.data && payRes.data.cf_payment_id) list = [payRes.data];
   }
-  return applySubscriptionPaymentState(merchantOrderId, ordRes.data, list);
+  const state = applySubscriptionPaymentState(merchantOrderId, ordRes.data, list);
+  if (state && state.status === 'PAID' && state.subscriptionId) {
+    try { await emailService.sendAuthorSubscriptionActivatedEmail(state.subscriptionId); } catch (_) {}
+  }
+  return state;
 }
 
 module.exports = {

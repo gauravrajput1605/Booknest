@@ -351,10 +351,10 @@ router.all(['/register_customer.php', '/register_customer'], async (req, res) =>
         req.session.user_role = 'customer';
         h.mergeGuestCartIntoUser(req, newUserId);
 
-        if (mailRes && mailRes.smtpConfigured) {
-          mw.setFlash(req, 'success', 'Customer account created! A verification link has been sent to your email.');
+        if (mailRes && mailRes.ok) {
+          mw.setFlash(req, 'success', 'Customer account created! Please check your email to verify your email address.');
         } else {
-          mw.setFlash(req, 'success', `Customer account created! Email verification link (local preview): ${verifyUrl}`);
+          mw.setFlash(req, 'success', 'Customer account created! Check your profile to resend the verification email once email delivery is active.');
         }
         if (redirectTarget && redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')) {
           return res.redirect(redirectTarget);
@@ -405,10 +405,10 @@ router.post(['/resend_verification.php', '/resend_verification'], async (req, re
   const rawToken = h.issueEmailVerificationToken(user.id);
   const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawToken)}`;
   const mailRes = await emailService.sendVerificationEmail(user, verifyUrl);
-  if (mailRes && mailRes.smtpConfigured) {
+  if (mailRes && mailRes.ok) {
     mw.setFlash(req, 'success', `A fresh verification link has been sent to ${user.email}.`);
   } else {
-    mw.setFlash(req, 'success', `Verification email generated (local preview): ${verifyUrl}`);
+    mw.setFlash(req, 'warning', `Verification email could not be sent right now (${mailRes && mailRes.error ? mailRes.error : 'SMTP not configured'}).`);
   }
   const back = req.get('Referer') || mw.dashboardUrlForRole(user.role);
   return res.redirect(back);
@@ -421,7 +421,6 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
   let email = '';
   let error = '';
   let infoMessage = '';
-  let devResetUrl = '';
 
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
@@ -434,10 +433,7 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
       if (user) {
         const rawToken = h.issuePasswordResetToken(user.id);
         const resetUrl = `${mw.getBaseAppUrl(req)}/reset_password.php?token=${encodeURIComponent(rawToken)}`;
-        const mailRes = await emailService.sendPasswordResetEmail(user, resetUrl);
-        if (!mailRes.smtpConfigured) {
-          devResetUrl = resetUrl;
-        }
+        await emailService.sendPasswordResetEmail(user, resetUrl);
       }
     }
   }
@@ -447,7 +443,6 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
     email,
     error,
     infoMessage,
-    devResetUrl,
   });
 });
 
