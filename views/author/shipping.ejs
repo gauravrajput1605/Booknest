@@ -2,8 +2,8 @@
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h1 class="h4 fw-bold mb-0">Blue Dart Courier Shipping</h1>
-        <p class="small text-muted mb-0">Pack and dispatch your physical books independently through Blue Dart. BookNest charges 0% delivery commission.</p>
+        <h1 class="h4 fw-bold mb-0">Courier &amp; Parcel Shipping</h1>
+        <p class="small text-muted mb-0">Pack and dispatch your physical books using Blue Dart, India Post, Delhivery, DTDC, or any other delivery partner. BookNest charges 0% delivery commission.</p>
     </div>
     <div class="btn-group btn-group-sm">
         <a href="?status=ready" class="btn <%= filter === 'ready' ? 'btn-primary' : 'btn-outline-primary' %>">Ready to Ship</a>
@@ -15,7 +15,7 @@
 
 <div class="alert alert-info small mb-4">
     <strong><i class="bi bi-info-circle me-1"></i>Dispatch &amp; Tracking Policy:</strong>
-    Enter the actual Blue Dart AWB / Tracking Number generated at dispatch. BookNest updates the order to Shipped and enables tracking inside the customer's My Orders page.
+    Select your delivery partner (or enter another courier partner), add the consignment / AWB tracking number, and optionally attach a booking receipt (up to 5 MB). BookNest updates the order to Shipped and enables tracking inside the customer's My Orders page.
 </div>
 
 <% if (shipments.length) { %>
@@ -53,7 +53,10 @@
                                 <% if (row.receipt_image) { %>
                                     <a href="/view_shipping_receipt.php?shipment_id=<%= Number(row.shipment_id) %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-receipt me-1"></i>View Receipt</a>
                                 <% } %>
-                                <a href="<%= row.tracking_url || BLUE_DART_TRACKING_URL %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>Track Order Link</a>
+                                <% const rowTrackUrl = resolveCourierTrackingUrl(row.courier_service, row.tracking_url, row.consignment_number); %>
+                                <% if (rowTrackUrl) { %>
+                                    <a href="<%= rowTrackUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>Track Order Link</a>
+                                <% } %>
                             </div>
                         </div>
                     <% } %>
@@ -61,29 +64,53 @@
 
                 <div class="col-lg-6">
                     <% if (canSubmitForm) { %>
-                        <form method="POST" action="/author/shipping.php" enctype="multipart/form-data" class="p-3 rounded bg-subtle-blue border">
+                        <%
+                            const presetNames = Object.keys(COURIER_PARTNERS || {});
+                            const savedCourier = String(row.courier_service || '').trim();
+                            const isPreset = !savedCourier || presetNames.includes(savedCourier);
+                            const selectedPartner = savedCourier ? (isPreset ? savedCourier : 'Other') : 'Blue Dart';
+                            const customPartnerVal = (!isPreset && savedCourier) ? savedCourier : '';
+                            const itemIdNum = Number(row.order_item_id);
+                        %>
+                        <form method="POST" action="/author/shipping.php" enctype="multipart/form-data" class="p-3 rounded bg-subtle-blue border bn-shipping-form">
                             <%- csrfField() %>
                             <input type="hidden" name="action" value="dispatch_shipment">
-                            <input type="hidden" name="order_item_id" value="<%= Number(row.order_item_id) %>">
-                            <h2 class="h6 fw-semibold mb-3"><%= row.shipment_id ? 'Update Corrected Blue Dart Tracking' : 'Enter Blue Dart Dispatch & Tracking Details' %></h2>
-                            <div class="mb-2"><label class="form-label small fw-semibold">Courier Partner</label><input type="text" class="form-control form-control-sm" value="Blue Dart" readonly></div>
+                            <input type="hidden" name="order_item_id" value="<%= itemIdNum %>">
+                            <h2 class="h6 fw-semibold mb-3"><%= row.shipment_id ? 'Update Corrected Courier Tracking' : 'Enter Courier Dispatch & Tracking Details' %></h2>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold" for="courierSel<%= itemIdNum %>">Delivery / Courier Partner *</label>
+                                <select name="courier_partner" id="courierSel<%= itemIdNum %>" class="form-select form-select-sm bn-courier-select" data-target="otherWrap<%= itemIdNum %>" data-input="otherInput<%= itemIdNum %>" required>
+                                    <% presetNames.forEach(function (partnerName) { %>
+                                        <option value="<%= partnerName %>" data-track-url="<%= COURIER_PARTNERS[partnerName] %>" <%= selectedPartner === partnerName ? 'selected' : '' %>><%= partnerName %></option>
+                                    <% }); %>
+                                    <option value="Other" <%= selectedPartner === 'Other' ? 'selected' : '' %>>Other Delivery Partner</option>
+                                </select>
+                            </div>
+                            <div class="mb-2 <%= selectedPartner === 'Other' ? '' : 'd-none' %>" id="otherWrap<%= itemIdNum %>">
+                                <label class="form-label small fw-semibold" for="otherInput<%= itemIdNum %>">Other Delivery Partner Name *</label>
+                                <input type="text" name="custom_courier_name" id="otherInput<%= itemIdNum %>" class="form-control form-control-sm" placeholder="e.g., Trackon, Maruti Courier, Shiprocket, Local Parcel" value="<%= customPartnerVal %>" maxlength="80" <%= selectedPartner === 'Other' ? 'required' : '' %>>
+                            </div>
                             <div class="row g-2 mb-2">
-                                <div class="col-md-6"><label class="form-label small fw-semibold">Blue Dart AWB / Tracking Number *</label><input type="text" name="consignment_number" class="form-control form-control-sm" placeholder="e.g., 12345678901" value="<%= row.consignment_number || '' %>" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-semibold">AWB / Consignment / Tracking Number *</label><input type="text" name="consignment_number" class="form-control form-control-sm" placeholder="e.g., 12345678901 or EE123456789IN" value="<%= row.consignment_number || '' %>" required></div>
                                 <div class="col-md-6"><label class="form-label small fw-semibold">Dispatch Date *</label><input type="date" name="dispatch_date" class="form-control form-control-sm" value="<%= row.dispatch_date || todayYmd %>" required></div>
                             </div>
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold">Order Tracking URL (Optional)</label>
-                                <input type="url" name="tracking_url" class="form-control form-control-sm" placeholder="https://www.bluedart.com/tracking" value="<%= row.tracking_url || '' %>">
-                                <div class="form-text">Optional. Leave blank to automatically use https://www.bluedart.com/tracking.</div>
+                                <input type="url" name="tracking_url" class="form-control form-control-sm bn-track-url-input" placeholder="https://www.courier-site.com/track" value="<%= row.tracking_url || '' %>">
+                                <div class="form-text">Optional. For known couriers, leave blank to auto-fill their tracking page. Recommended for Other delivery partners.</div>
                             </div>
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold">Shipped Order Details / All Dispatch Information</label>
                                 <textarea name="shipping_notes" rows="3" class="form-control form-control-sm" placeholder="Paste complete shipped order details here..."><%= row.shipping_notes || '' %></textarea>
                             </div>
-                            <div class="mb-2"><label class="form-label small fw-semibold">Upload Blue Dart Receipt / Waybill Image (JPG/PNG/WEBP)</label><input type="file" name="receipt_image" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp"></div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Upload Dispatch Receipt / Waybill (JPG, PNG, WEBP, or PDF — Max 5 MB)</label>
+                                <input type="file" name="receipt_image" class="form-control form-control-sm bn-receipt-input" accept=".jpg,.jpeg,.png,.webp,.pdf">
+                                <div class="form-text">Keep file size up to <strong>5 MB</strong> (photo or PDF booking slip).</div>
+                            </div>
                             <div class="form-check mb-3">
-                                <input type="checkbox" id="spd<%= Number(row.order_item_id) %>" name="confirm_speed_post" value="1" class="form-check-input" required>
-                                <label for="spd<%= Number(row.order_item_id) %>" class="form-check-label small">I confirm this book was dispatched via <strong>Blue Dart</strong> with this AWB tracking number.</label>
+                                <input type="checkbox" id="spd<%= itemIdNum %>" name="confirm_courier" value="1" class="form-check-input" required>
+                                <label for="spd<%= itemIdNum %>" class="form-check-label small">I confirm this book was dispatched via the selected delivery partner with this tracking number.</label>
                             </div>
                             <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-send me-1"></i><%= row.shipment_id ? 'Save Corrected Tracking & Re-Lock' : 'Submit Dispatch & Mark Shipped' %></button>
                         </form>
@@ -122,5 +149,39 @@
 <% } else { %>
     <div class="bn-form-box text-center py-5 text-muted">No physical book shipments found for this filter.</div>
 <% } %>
+
+<script>
+(function () {
+    function syncCourierSelect(sel) {
+        var wrap = document.getElementById(sel.getAttribute('data-target'));
+        var inp = document.getElementById(sel.getAttribute('data-input'));
+        var form = sel.closest('form');
+        var urlInp = form ? form.querySelector('.bn-track-url-input') : null;
+        var isOther = sel.value === 'Other';
+        if (wrap) wrap.classList.toggle('d-none', !isOther);
+        if (inp) {
+            inp.required = isOther;
+            if (!isOther) inp.value = '';
+        }
+        if (urlInp) {
+            var opt = sel.options[sel.selectedIndex];
+            var defUrl = opt ? (opt.getAttribute('data-track-url') || '') : '';
+            urlInp.placeholder = defUrl || 'https://www.courier-site.com/track';
+        }
+    }
+    document.querySelectorAll('.bn-courier-select').forEach(function (sel) {
+        syncCourierSelect(sel);
+        sel.addEventListener('change', function () { syncCourierSelect(sel); });
+    });
+    document.querySelectorAll('.bn-receipt-input').forEach(function (inp) {
+        inp.addEventListener('change', function () {
+            if (inp.files && inp.files[0] && inp.files[0].size > 5 * 1024 * 1024) {
+                alert('Receipt file is larger than 5 MB. Please upload a file up to 5 MB.');
+                inp.value = '';
+            }
+        });
+    });
+})();
+</script>
 
 <%- include('../partials/dashboard_footer') %>

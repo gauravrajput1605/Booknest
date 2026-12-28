@@ -208,6 +208,47 @@ function savePdfUpload(file, destDir) {
   }
 }
 
+function saveReceiptUpload(file, destDir, prefix = 'receipt_', maxBytes = config.MAX_RECEIPT_SIZE) {
+  if (!file) return { ok: false, filename: null, error: 'No receipt file uploaded.' };
+  try {
+    const limitMb = Math.round(maxBytes / 1048576);
+    if (file.size <= 0 || file.size > maxBytes) {
+      return { ok: false, filename: null, error: `Receipt file must be ${limitMb} MB or smaller.` };
+    }
+    const ext = path.extname(file.originalname || '').toLowerCase().replace('.', '');
+    if (ext === 'pdf') {
+      const fd = fs.openSync(file.path, 'r');
+      const hdr = Buffer.alloc(5);
+      fs.readSync(fd, hdr, 0, 5, 0);
+      fs.closeSync(fd);
+      if (hdr.toString('ascii') !== '%PDF-') {
+        return { ok: false, filename: null, error: 'Uploaded PDF receipt has an invalid header.' };
+      }
+      if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
+      const sha256 = sha256File(file.path);
+      const filename = `${prefix}${crypto.randomBytes(8).toString('hex')}.pdf`;
+      fs.renameSync(file.path, path.join(destDir, filename));
+      return { ok: true, filename, ext: 'pdf', mime: 'application/pdf', sha256, size: file.size, error: null };
+    }
+    if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+      return { ok: false, filename: null, error: 'Receipt must be JPG, PNG, WEBP, or PDF (max 5 MB).' };
+    }
+    const mime = detectImageType(file.path);
+    if (!mime) {
+      return { ok: false, filename: null, error: 'Uploaded receipt file is not a valid image or PDF.' };
+    }
+    if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
+    const sha256 = sha256File(file.path);
+    const filename = `${prefix}${crypto.randomBytes(8).toString('hex')}.${ext}`;
+    fs.renameSync(file.path, path.join(destDir, filename));
+    return { ok: true, filename, ext, mime, sha256, size: file.size, error: null };
+  } finally {
+    if (file && file.path && fs.existsSync(file.path)) {
+      try { fs.unlinkSync(file.path); } catch (_) {}
+    }
+  }
+}
+
 function normalizeUtr(utr) {
   return String(utr || '').toUpperCase().trim().replace(/\s+/g, '');
 }
@@ -231,18 +272,42 @@ function normalizeConsignmentNumber(raw) {
   return String(raw || '').toUpperCase().trim().replace(/\s+/g, '');
 }
 
-function validateBlueDartAwb(awb) {
-  if (!awb) return { ok: false, error: 'Blue Dart AWB / Tracking Number is mandatory.' };
-  if (/^(.)\1+$/.test(awb)) return { ok: false, error: 'The Blue Dart AWB tracking number appears invalid.' };
-  if (!/^(?=.*\d)[A-Z0-9]{8,20}$/.test(awb)) {
-    return { ok: false, error: 'Invalid Blue Dart AWB format. Enter an 8-20 character alphanumeric or numeric Blue Dart tracking number.' };
+function validateTrackingNumber(awb) {
+  if (!awb) return { ok: false, error: 'Tracking / Consignment Number is mandatory.' };
+  const alnumOnly = awb.replace(/-/g, '');
+  if (/^(.)\1+$/.test(alnumOnly)) return { ok: false, error: 'The tracking / consignment number appears invalid.' };
+  if (!/^(?=.*\d)[A-Z0-9-]{6,30}$/.test(awb)) {
+    return { ok: false, error: 'Invalid tracking number format. Enter 6-30 alphanumeric characters (including at least one digit).' };
   }
   return { ok: true, error: null };
 }
 
-function validateTrackingUrl(rawUrl) {
+function resolveCourierTrackingUrl(courierService, existingUrl = '', consignmentNumber = '') {
+  const courier = String(courierService || '').trim();
+  const awb = normalizeConsignmentNumber(consignmentNumber);
+  const presets = config.COURIER_PARTNERS || {};
+  const cleanUrl = String(existingUrl || '').trim();
+  const isGenericBlueDart = cleanUrl === 'https://www.bluedart.com/tracking' || cleanUrl === 'https://www.bluedart.com/tracking/';
+  const isGenericDelhivery = cleanUrl === 'https://www.delhivery.com/tracking' || cleanUrl === 'https://www.delhivery.com/tracking/';
+
+  if (cleanUrl && !isGenericBlueDart && !isGenericDelhivery) {
+    return cleanUrl;
+  }
+  if (awb) {
+    if (courier === 'Blue Dart' || isGenericBlueDart) {
+      return `https://www.bluedart.com/trackdartresult?trackFor=0&trackNo=${encodeURIComponent(awb)}`;
+    }
+    if (courier === 'Delhivery' || isGenericDelhivery) {
+      return `https://www.delhivery.com/track/awb/${encodeURIComponent(awb)}`;
+    }
+  }
+  if (cleanUrl) return cleanUrl;
+  return presets[courier] || '';
+}
+
+function validateTrackingUrl(rawUrl, defaultUrl = '') {
   const clean = String(rawUrl || '').trim();
-  if (!clean) return { ok: true, url: config.BLUE_DART_TRACKING_URL, error: null };
+  if (!clean) return { ok: true, url: defaultUrl || null, error: null };
   if (clean.length > 500) return { ok: false, url: '', error: 'Tracking link must be 500 characters or fewer.' };
   try {
     const parsed = new URL(clean);
@@ -319,6 +384,80 @@ function getSubscriptionRemainingDays(expiryDate) {
   return diff <= 0 ? 0 : Math.ceil(diff / 86400000);
 }
 
+function getAuthorSellingState(authorId) {
+  const activeSub = getActiveSubscription(authorId);
+  const author = db.get(
+    'SELECT id, user_id, pen_name, trial_status, trial_ended_at, first_order_id FROM authors WHERE id = ? LIMIT 1',
+    [authorId]
+  );
+  const hasActiveSub = !!activeSub;
+  const trialStatus = author && author.trial_status ? author.trial_status : 'active';
+  const trialActive = !hasActiveSub && trialStatus === 'active';
+  const trialCompleted = !hasActiveSub && trialStatus === 'completed';
+  return {
+    activeSub,
+    author,
+    hasActiveSub,
+    trialActive,
+    trialCompleted,
+    canPublishBooks: hasActiveSub || trialActive,
+    canAcceptNewOrders: hasActiveSub || trialActive,
+    mode: hasActiveSub ? 'subscribed' : (trialActive ? 'free_trial' : 'subscription_required'),
+  };
+}
+
+function consumeAuthorFreeTrialOnOrder(orderId, orderNumber) {
+  const authorsInOrder = db.all(
+    `SELECT DISTINCT a.id AS author_id, a.user_id, a.pen_name, a.trial_status
+     FROM order_items oi
+     INNER JOIN books b ON b.id = oi.book_id
+     INNER JOIN authors a ON a.id = b.author_id
+     WHERE oi.order_id = ?`,
+    [orderId]
+  );
+  const now = nowSql();
+  for (const row of authorsInOrder) {
+    if (getActiveSubscription(row.author_id)) continue;
+    if (row.trial_status === 'active') {
+      const upd = db.run(
+        "UPDATE authors SET trial_status = 'completed', trial_ended_at = ?, first_order_id = COALESCE(first_order_id, ?) WHERE id = ? AND trial_status = 'active'",
+        [now, orderId, row.author_id]
+      );
+      if (upd.changes > 0) {
+        const itemId = Number(db.scalar(
+          'SELECT oi.id FROM order_items oi INNER JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ? AND b.author_id = ? LIMIT 1',
+          [orderId, row.author_id]
+        ) || 0) || null;
+        createBooknestNotification(
+          row.user_id,
+          orderId,
+          itemId,
+          'order_accepted',
+          `Free Trial Ended — Subscription Required (#${orderNumber})`,
+          `Congratulations! You received your first successful customer order (#${orderNumber}). Your Free Trial has automatically ended and new orders for your books are temporarily disabled. Purchase an Author Subscription plan to continue selling.`
+        );
+      }
+    }
+  }
+}
+
+function markAuthorTrialCompletedOnSubscribe(authorId, planName = '') {
+  const author = db.get('SELECT id, user_id, trial_status FROM authors WHERE id = ? LIMIT 1', [authorId]);
+  if (!author) return;
+  db.run(
+    "UPDATE authors SET trial_status = 'completed', trial_ended_at = COALESCE(trial_ended_at, ?) WHERE id = ? AND trial_status = 'active'",
+    [nowSql(), authorId]
+  );
+  createBooknestNotification(
+    author.user_id,
+    null,
+    null,
+    'order_accepted',
+    'Subscription Activated — Selling Enabled',
+    `Your ${planName || 'Author Subscription'} is now active! You can upload/manage books and accept unlimited customer orders with 0% commission.`
+  );
+}
+
 function createBooknestNotification(userId, orderId, orderItemId, eventType, title, message) {
   const allowed = ['order_accepted', 'book_dispatched', 'tracking_added', 'order_delivered'];
   if (!allowed.includes(eventType)) return;
@@ -326,6 +465,32 @@ function createBooknestNotification(userId, orderId, orderItemId, eventType, tit
     'INSERT INTO notifications (user_id, order_id, order_item_id, event_type, title, message) VALUES (?, ?, ?, ?, ?, ?)',
     [userId, orderId, orderItemId, eventType, title, message]
   );
+}
+
+function notifyAuthorsForOrder(orderId, customerName, orderNumber, paymentLabel = 'New Order') {
+  const rows = db.all(
+    `SELECT oi.id AS order_item_id, oi.format_type, oi.quantity, b.title, a.user_id AS author_user_id
+     FROM order_items oi
+     INNER JOIN books b ON b.id = oi.book_id
+     INNER JOIN authors a ON a.id = b.author_id
+     WHERE oi.order_id = ?`,
+    [orderId]
+  );
+  if (!rows.length) return;
+  const byAuthor = new Map();
+  for (const r of rows) {
+    if (!byAuthor.has(r.author_user_id)) byAuthor.set(r.author_user_id, []);
+    byAuthor.get(r.author_user_id).push(r);
+  }
+  for (const [authorUserId, items] of byAuthor.entries()) {
+    const summary = items
+      .map((it) => `"${it.title}" (${it.format_type === 'ebook' ? 'eBook' : 'Physical'} x${Number(it.quantity)})`)
+      .join(', ');
+    const hasPhysical = items.some((it) => it.format_type === 'physical');
+    const title = `New Order Received #${orderNumber}`;
+    const msg = `${customerName || 'A customer'} ordered ${summary} (${paymentLabel}). ${hasPhysical ? 'Please prepare and dispatch it from Shipping & Courier.' : 'eBook access has been unlocked for the customer.'}`;
+    createBooknestNotification(authorUserId, orderId, items[0].order_item_id, 'order_accepted', title, msg);
+  }
 }
 
 function getUnreadNotificationsCount(userId) {
@@ -355,17 +520,24 @@ module.exports = {
   getAuthorByUser,
   saveImageUpload,
   savePdfUpload,
+  saveReceiptUpload,
   normalizeUtr,
   validateUtrByMethod,
   normalizeConsignmentNumber,
-  validateBlueDartAwb,
+  validateTrackingNumber,
+  validateBlueDartAwb: validateTrackingNumber,
+  resolveCourierTrackingUrl,
   validateTrackingUrl,
   syncExpiredSubscriptions,
   getActiveSubscription,
   getPendingSubscription,
   getLatestSubscription,
   getSubscriptionRemainingDays,
+  getAuthorSellingState,
+  consumeAuthorFreeTrialOnOrder,
+  markAuthorTrialCompletedOnSubscribe,
   createBooknestNotification,
+  notifyAuthorsForOrder,
   getUnreadNotificationsCount,
   logPaymentAudit,
 };

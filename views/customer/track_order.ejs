@@ -1,0 +1,146 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Track Order #<%= shipment.order_number %></h1>
+        <p class="small text-muted mb-0">Live BookNest dispatch status, courier partner details, and external tracking link.</p>
+    </div>
+    <a href="/customer/orders.php" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back to My Orders
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="bn-form-box mb-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 border-bottom mb-3">
+                <div>
+                    <div class="small text-muted">Courier / Delivery Partner</div>
+                    <h2 class="h5 fw-bold mb-0"><i class="bi bi-truck me-2 text-primary"></i><%= courierName %></h2>
+                </div>
+                <span class="badge bg-<%= statusBadgeClass(shipment.shipping_status) %> fs-6"><%= statusLabel(shipment.shipping_status) %></span>
+            </div>
+
+            <div class="p-3 rounded bg-subtle-blue border mb-3">
+                <div class="small text-muted mb-1">Tracking / AWB / Consignment Number</div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <code class="fs-5 fw-bold text-navy" id="bnTrackCode"><%= shipment.consignment_number %></code>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="bnCopyTrackBtn" data-copy-text="<%= shipment.consignment_number %>">
+                        <i class="bi bi-clipboard me-1"></i>Copy Tracking No.
+                    </button>
+                </div>
+                <div class="small text-muted mt-2">
+                    <strong>Dispatched On:</strong> <%= formatDate(shipment.dispatch_date) %>
+                    <% if (shipment.delivered_at) { %>
+                        &bull; <strong class="text-success">Delivered On:</strong> <%= formatDate(shipment.delivered_at, true) %>
+                    <% } %>
+                </div>
+            </div>
+
+            <h3 class="h6 fw-semibold mb-3">Shipment Progress</h3>
+            <div class="list-group list-group-flush mb-3">
+                <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-check-circle-fill text-success me-2"></i><strong>Order Placed</strong></span>
+                    <span class="small text-muted"><%= formatDate(shipment.order_created_at, true) %></span>
+                </div>
+                <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-check-circle-fill text-success me-2"></i><strong>Accepted by Author (<%= shipment.author_name %>)</strong></span>
+                    <span class="small text-muted"><%= shipment.author_reviewed_at ? formatDate(shipment.author_reviewed_at, true) : 'Confirmed' %></span>
+                </div>
+                <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-check-circle-fill text-primary me-2"></i><strong>Shipped via <%= courierName %></strong></span>
+                    <span class="small text-muted"><%= formatDate(shipment.dispatch_date) %></span>
+                </div>
+                <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <% if (shipment.shipping_status === 'delivered') { %>
+                        <span><i class="bi bi-check-circle-fill text-success me-2"></i><strong>Delivered to Customer</strong></span>
+                        <span class="small text-success fw-semibold"><%= shipment.delivered_at ? formatDate(shipment.delivered_at, true) : 'Delivered' %></span>
+                    <% } else { %>
+                        <span><i class="bi bi-hourglass-split text-warning me-2"></i><strong>In Transit / Out for Delivery</strong></span>
+                        <span class="small text-muted">Awaiting delivery confirmation</span>
+                    <% } %>
+                </div>
+            </div>
+
+            <% if (shipment.shipping_notes) { %>
+                <div class="p-3 rounded bg-subtle-blue border small mb-3">
+                    <div class="fw-semibold text-navy mb-1"><i class="bi bi-card-text me-1"></i>Dispatch Information from Author</div>
+                    <div class="text-muted" style="white-space: pre-line;"><%= shipment.shipping_notes %></div>
+                </div>
+            <% } %>
+
+            <% if (externalTrackUrl) { %>
+                <div class="p-3 rounded bg-subtle-blue border small mb-3">
+                    <div class="fw-semibold text-navy mb-1"><i class="bi bi-link-45deg me-1"></i>Order Tracking Link</div>
+                    <a href="<%= externalTrackUrl %>" target="_blank" rel="noopener noreferrer" class="text-break bn-ext-track-btn" data-copy-text="<%= shipment.consignment_number %>"><%= externalTrackUrl %></a>
+                </div>
+            <% } %>
+
+            <div class="d-flex flex-wrap gap-2">
+                <% if (externalTrackUrl) { %>
+                    <a href="<%= externalTrackUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm bn-ext-track-btn" data-copy-text="<%= shipment.consignment_number %>">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Order Tracking Link
+                    </a>
+                <% } %>
+                <% if (shipment.receipt_image) { %>
+                    <a href="/view_shipping_receipt.php?shipment_id=<%= Number(shipment.id) %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-receipt me-1"></i>View Courier Booking Receipt
+                    </a>
+                <% } %>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="bn-form-box mb-4">
+            <h2 class="h6 fw-semibold mb-3">Book &amp; Delivery Summary</h2>
+            <div class="d-flex gap-3 align-items-start pb-3 border-bottom mb-3">
+                <img src="<%= coverUrl(shipment.cover_image) %>" alt="<%= shipment.book_title %>" class="bn-thumb-sm" style="width: 56px; height: 76px;">
+                <div>
+                    <div class="fw-semibold"><%= shipment.book_title %></div>
+                    <div class="small text-muted">by <%= shipment.author_name %></div>
+                    <div class="small text-muted mt-1">Qty: <%= Number(shipment.quantity) %> &bull; Amount: <strong><%= formatPrice(shipment.subtotal) %></strong></div>
+                    <div class="small text-muted">Payment: <%= shipment.payment_method === 'cod' ? 'Cash on Delivery' : String(shipment.payment_method || 'Paid').toUpperCase() %></div>
+                </div>
+            </div>
+
+            <div class="small">
+                <div class="fw-semibold text-navy mb-1"><i class="bi bi-geo-alt me-1 text-primary"></i>Shipping Address</div>
+                <div><%= shipment.shipping_name %></div>
+                <div class="text-muted"><%= shipment.shipping_address %></div>
+                <div class="text-muted"><%= shipment.shipping_city %>, <%= shipment.shipping_state %> - <%= shipment.shipping_pincode %></div>
+                <div class="text-muted mt-1">Phone: <strong><%= shipment.shipping_phone %></strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    function copyText(text, btn) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+                if (btn) {
+                    var orig = btn.innerHTML;
+                    btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied!';
+                    setTimeout(function () { btn.innerHTML = orig; }, 1800);
+                }
+            }).catch(function () {});
+        }
+    }
+    var copyBtn = document.getElementById('bnCopyTrackBtn');
+    if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+            copyText(copyBtn.getAttribute('data-copy-text'), copyBtn);
+        });
+    }
+    document.querySelectorAll('.bn-ext-track-btn').forEach(function (link) {
+        link.addEventListener('click', function () {
+            copyText(link.getAttribute('data-copy-text'), null);
+        });
+    });
+})();
+</script>
+
+<%- include('../partials/dashboard_footer') %>

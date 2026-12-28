@@ -19,7 +19,14 @@ const BOOK_SELECT = `
          MAX(CASE WHEN bf.format_type = 'physical' AND bf.is_available = 1 THEN bp.price END) AS physical_price,
          COALESCE(inv.stock_quantity, 0) AS stock_quantity,
          COALESCE(rev.avg_rating, 0) AS avg_rating,
-         COALESCE(rev.review_count, 0) AS review_count
+         COALESCE(rev.review_count, 0) AS review_count,
+         CASE
+           WHEN EXISTS (
+             SELECT 1 FROM author_subscriptions asub
+             WHERE asub.author_id = a.id AND asub.status = 'active' AND asub.expiry_date > datetime('now', 'localtime')
+           ) OR a.trial_status = 'active'
+           THEN 1 ELSE 0
+         END AS author_can_sell
   FROM books b
   INNER JOIN authors a ON a.id = b.author_id
   INNER JOIN categories c ON c.id = b.category_id
@@ -189,6 +196,8 @@ router.all(['/book_details.php', '/book_details'], (req, res) => {
     );
   }
 
+  const authorSellingState = h.getAuthorSellingState(book.author_id);
+
   res.render('public/book_details', {
     pageTitle: `${book.title} - ${config.APP_NAME}`,
     book,
@@ -196,6 +205,7 @@ router.all(['/book_details.php', '/book_details'], (req, res) => {
     reviews,
     avgRating,
     purchasedEbookOrderId,
+    authorCanSell: authorSellingState.canAcceptNewOrders,
   });
 });
 
@@ -357,7 +367,7 @@ router.all(['/register_author.php', '/register_author'], async (req, res) => {
               await cashfree.onboardVendor(authorId);
             }
           } catch (_) {}
-          mw.setFlash(req, 'success', 'Author account registered! Please log in and choose a subscription plan to start publishing books (0% sales commission).');
+          mw.setFlash(req, 'success', 'Author account registered! Your Free Trial is active — complete your profile, publish your first book for free, and make your first sale (0% commission).');
           return res.redirect('/login.php');
         } catch (_) {
           errors.push('Registration could not be completed. Please try again.');
@@ -388,12 +398,56 @@ router.post(['/cart_action.php', '/cart_action'], mw.requireRole('customer'), (r
     const bookId = parseInt(req.body.book_id || '0', 10) || 0;
     const format = String(req.body.format_type || '').trim();
     let qty = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
-    if (bookId <= 0 || !['ebook', 'physical'].includes(format)) {
+    if (bookId <= 0 || !['ebook', 'physical', 'both'].includes(format)) {
       mw.setFlash(req, 'danger', 'Invalid book or format selected.');
       return res.redirect('/books.php');
     }
+    if (format === 'both') {
+      const bookInfo = db.get(
+        `SELECT b.id, b.author_id, b.title, COALESCE(inv.stock_quantity, 0) AS stock_quantity,
+                MAX(CASE WHEN bf.format_type = 'ebook' AND bf.is_available = 1 THEN bp.price END) AS ebook_price,
+                MAX(CASE WHEN bf.format_type = 'physical' AND bf.is_available = 1 THEN bp.price END) AS physical_price
+         FROM books b
+         LEFT JOIN book_formats bf ON bf.book_id = b.id
+         LEFT JOIN book_prices bp ON bp.book_id = b.id AND bp.format_type = bf.format_type
+         LEFT JOIN inventory inv ON inv.book_id = b.id
+         WHERE b.id = ? AND b.status = 'approved'
+         GROUP BY b.id LIMIT 1`,
+        [bookId]
+      );
+      if (!bookInfo || bookInfo.ebook_price == null || bookInfo.physical_price == null) {
+        mw.setFlash(req, 'danger', 'Both eBook and Physical formats are not enabled for this book.');
+        return res.redirect(`/book_details.php?id=${bookId}`);
+      }
+      if (!h.getAuthorSellingState(bookInfo.author_id).canAcceptNewOrders) {
+        mw.setFlash(req, 'warning', `New orders for "${bookInfo.title}" are temporarily disabled until the author activates a subscription.`);
+        return res.redirect(`/book_details.php?id=${bookId}`);
+      }
+      if (Number(bookInfo.stock_quantity) <= 0) {
+        mw.setFlash(req, 'danger', 'The physical edition is out of stock. You can still buy the eBook edition.');
+        return res.redirect(`/book_details.php?id=${bookId}`);
+      }
+      const existingPhysQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [user.id, bookId]) || 0);
+      qty = existingPhysQty + qty;
+      if (qty > Number(bookInfo.stock_quantity)) {
+        qty = Number(bookInfo.stock_quantity);
+        mw.setFlash(req, 'warning', `Physical copy quantity adjusted to maximum available stock (${qty}).`);
+      }
+      db.transaction(() => {
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
+          [user.id, bookId]
+        );
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
+          [user.id, bookId, qty]
+        );
+      });
+      mw.setFlash(req, 'success', `"${bookInfo.title}" (eBook + Physical Book) added to your cart.`);
+      return res.redirect('/customer/cart.php');
+    }
     const book = db.get(
-      `SELECT b.id, b.title, bp.price, COALESCE(inv.stock_quantity, 0) AS stock_quantity
+      `SELECT b.id, b.author_id, b.title, bp.price, COALESCE(inv.stock_quantity, 0) AS stock_quantity
        FROM books b
        INNER JOIN book_formats bf ON bf.book_id = b.id AND bf.format_type = ? AND bf.is_available = 1
        INNER JOIN book_prices bp ON bp.book_id = b.id AND bp.format_type = ?
@@ -404,6 +458,10 @@ router.post(['/cart_action.php', '/cart_action'], mw.requireRole('customer'), (r
     if (!book) {
       mw.setFlash(req, 'danger', 'This book or selected format is no longer available.');
       return res.redirect('/books.php');
+    }
+    if (!h.getAuthorSellingState(book.author_id).canAcceptNewOrders) {
+      mw.setFlash(req, 'warning', `New orders for "${book.title}" are temporarily disabled until the author activates a subscription.`);
+      return res.redirect(`/book_details.php?id=${bookId}`);
     }
     if (format === 'ebook') {
       db.run(

@@ -74,7 +74,16 @@ async function initDb() {
       dbInstance.run(
         'CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, sess TEXT NOT NULL, expires_at INTEGER NOT NULL);'
       );
-      if (seedDemoPasswordsIfNeeded()) {
+      let migrated = false;
+      const authorCols = all('PRAGMA table_info(authors)').map((c) => c.name);
+      if (!authorCols.includes('trial_status')) {
+        dbInstance.run("ALTER TABLE authors ADD COLUMN trial_status TEXT NOT NULL DEFAULT 'active';");
+        dbInstance.run('ALTER TABLE authors ADD COLUMN trial_ended_at TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE authors ADD COLUMN first_order_id INTEGER DEFAULT NULL;');
+        dbInstance.run('UPDATE authors SET trial_status = \'completed\' WHERE id IN (SELECT DISTINCT author_id FROM author_subscriptions)');
+        migrated = true;
+      }
+      if (seedDemoPasswordsIfNeeded() || migrated) {
         persistToDisk();
       }
     }

@@ -62,8 +62,26 @@
                     </div>
                 <% } %>
 
-                <% const formatKeys = Object.keys(formats); %>
-                <% if (formatKeys.length) { %>
+                <% const formatKeys = Object.keys(formats);
+                   const hasBothFormats = formats.ebook !== undefined && formats.physical !== undefined;
+                   const formatOptions = formatKeys.map(function (k) {
+                     return {
+                       key: k,
+                       label: k === 'ebook' ? 'eBook (PDF)' : 'Physical Book',
+                       sub: k === 'ebook' ? 'Instant download' : (Number(book.stock_quantity) > 0 ? 'Paperback delivery' : 'Out of stock'),
+                       priceNum: Number(formats[k])
+                     };
+                   });
+                   if (hasBothFormats) {
+                     formatOptions.push({
+                       key: 'both',
+                       label: 'Both (eBook + Physical)',
+                       sub: 'Instant PDF + Paperback',
+                       priceNum: Number(formats.ebook) + Number(formats.physical)
+                     });
+                   }
+                %>
+                <% if (formatOptions.length) { %>
                     <form method="POST" action="/cart_action.php" class="bn-form-box p-3">
                         <%- csrfField() %>
                         <input type="hidden" name="action" value="add">
@@ -71,25 +89,26 @@
 
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="fw-semibold">Select Format</span>
-                            <span id="selectedFormatPrice" class="fs-5 fw-bold text-navy"><%= formatPrice(formats[formatKeys[0]]) %></span>
+                            <span id="selectedFormatPrice" class="fs-5 fw-bold text-navy"><%= formatPrice(formatOptions[0].priceNum) %></span>
                         </div>
 
                         <div class="row g-2">
-                            <% formatKeys.forEach(function (fmtKey, idx) { const fmtPrice = formats[fmtKey]; %>
-                                <div class="col-sm-6">
-                                    <label class="bn-format-option d-block w-100 <%= idx === 0 ? 'selected' : '' %>">
-                                        <div class="d-flex justify-content-between align-items-center">
+                            <% formatOptions.forEach(function (opt, idx) { %>
+                                <div class="<%= formatOptions.length === 3 ? 'col-md-4' : 'col-sm-6' %>">
+                                    <label class="bn-format-option d-block w-100 h-100 <%= idx === 0 ? 'selected' : '' %>">
+                                        <div class="d-flex justify-content-between align-items-center gap-1">
                                             <div>
-                                                <input type="radio" name="format_type" value="<%= fmtKey %>"
-                                                       data-price="<%= formatPrice(fmtPrice) %>" data-stock="<%= Number(book.stock_quantity) %>"
+                                                <input type="radio" name="format_type" value="<%= opt.key %>"
+                                                       data-price="<%= formatPrice(opt.priceNum) %>"
+                                                       data-ebook-price="<%= hasBothFormats || opt.key === 'ebook' ? Number(formats.ebook || 0) : 0 %>"
+                                                       data-physical-price="<%= hasBothFormats || opt.key === 'physical' ? Number(formats.physical || 0) : 0 %>"
+                                                       data-stock="<%= Number(book.stock_quantity) %>"
                                                        class="form-check-input me-2" <%= idx === 0 ? 'checked' : '' %>>
-                                                <span class="fw-semibold"><%= fmtKey === 'ebook' ? 'eBook (PDF)' : 'Physical Book' %></span>
+                                                <span class="fw-semibold"><%= opt.label %></span>
                                             </div>
-                                            <span class="fw-bold"><%= formatPrice(fmtPrice) %></span>
+                                            <span class="fw-bold text-nowrap"><%= formatPrice(opt.priceNum) %></span>
                                         </div>
-                                        <div class="small text-muted ps-4 mt-1">
-                                            <%= fmtKey === 'ebook' ? 'Instant download' : (Number(book.stock_quantity) > 0 ? 'Paperback delivery' : 'Out of stock') %>
-                                        </div>
+                                        <div class="small text-muted ps-4 mt-1"><%= opt.sub %></div>
                                     </label>
                                 </div>
                             <% }); %>
@@ -103,7 +122,12 @@
                                 <input type="number" id="bookQuantityInput" name="quantity" value="1" min="1" max="<%= Math.max(1, Number(book.stock_quantity)) %>" class="form-control">
                             </div>
 
-                            <% if (currentUser && currentUser.role !== 'customer') { %>
+                            <% if (!authorCanSell) { %>
+                                <div class="alert alert-warning small py-2 px-3 mb-0 w-100">
+                                    <i class="bi bi-pause-circle me-1"></i>
+                                    <strong>New Orders Temporarily Disabled:</strong> This author's books are temporarily paused while they activate a BookNest subscription.
+                                </div>
+                            <% } else if (currentUser && currentUser.role !== 'customer') { %>
                                 <div class="small text-muted">Log in with a Customer account to purchase books.</div>
                             <% } else { %>
                                 <button type="submit" id="addToCartBtn" class="btn btn-primary px-4">

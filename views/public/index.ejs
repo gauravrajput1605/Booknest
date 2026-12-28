@@ -1,40 +1,40 @@
 <%- include('../partials/navbar') %>
 
-<section class="bn-hero">
+<section class="bn-hero-editorial">
     <div class="container">
         <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-7">
-                <span class="bn-hero-eyebrow"><i class="bi bi-bookmark-star"></i> Handpicked Launch Catalog &bull; eBooks &amp; Print</span>
-                <h1 class="bn-hero-title mb-3">Discover Handbooks, Textbooks &amp; Stories Worth Keeping.</h1>
+                <span class="bn-hero-eyebrow"><i class="bi bi-journal-richtext"></i> Independent Indian Bookstore &bull; eBooks &amp; Print</span>
+                <h1 class="bn-hero-title mb-3">Curated Books Straight From Independent Authors.</h1>
                 <p class="bn-hero-lead mb-4">
-                    Download instant study PDFs right after verification, or order printed paperback editions tracked pan-India through Blue Dart.
+                    Download instant study PDFs right after checkout, order printed paperback copies tracked via multiple couriers, or get both formats together.
                 </p>
 
                 <form method="GET" action="/books.php" class="bn-hero-search d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-search text-muted ms-2"></i>
-                    <input type="text" name="q" class="form-control" placeholder="Search by book title, author, or subject...">
-                    <button type="submit" class="btn btn-primary btn-sm px-3 py-2">Search Books</button>
+                    <i class="bi bi-search text-muted flex-shrink-0"></i>
+                    <input type="text" name="q" class="form-control min-w-0" placeholder="Search by title, author, subject, or ISBN...">
+                    <button type="submit" class="btn btn-primary btn-sm px-4 py-2 text-nowrap flex-shrink-0">Find Book</button>
                 </form>
 
                 <div class="bn-filter-chips mb-4">
-                    <a href="/books.php?q=Programming" class="bn-filter-chip"><i class="bi bi-code-square text-primary"></i>Exam Prep &amp; Handbooks</a>
-                    <a href="/books.php?q=Fiction" class="bn-filter-chip"><i class="bi bi-book text-primary"></i>Fiction &amp; Stories</a>
+                    <a href="/books.php?q=Programming" class="bn-filter-chip"><i class="bi bi-code-square text-primary"></i>Tech &amp; Coding</a>
+                    <a href="/books.php?q=Fiction" class="bn-filter-chip"><i class="bi bi-book text-primary"></i>Indian Fiction</a>
                     <a href="/books.php?max_price=199" class="bn-filter-chip"><i class="bi bi-tag text-success"></i>Under <%= CURRENCY_SYMBOL %>199</a>
-                    <a href="/books.php?format=both" class="bn-filter-chip"><i class="bi bi-layers text-primary"></i>Print + eBook</a>
+                    <a href="/books.php?format=both" class="bn-filter-chip"><i class="bi bi-layers text-primary"></i>eBook + Paperback</a>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center gap-3">
                     <a href="/books.php" class="btn btn-primary px-4 py-2">
-                        <i class="bi bi-book me-2"></i>Explore All Books
+                        <i class="bi bi-collection me-2"></i>Browse Full Library
                     </a>
-                    <a href="#categories-section" class="small fw-semibold text-decoration-none">
-                        Browse by Subject <i class="bi bi-arrow-down-short"></i>
+                    <a href="/register_author.php" class="btn btn-outline-secondary px-3 py-2">
+                        <i class="bi bi-pen me-1"></i>Publish First Book Free
                     </a>
                 </div>
             </div>
 
             <div class="col-lg-5">
-                <div class="bn-hero-panel">
+                <div class="bn-shelf-stage">
                     <% if (spotlightBook) {
                         const spotHasEbook = spotlightBook.ebook_price !== null && spotlightBook.ebook_price !== undefined;
                         const spotHasPrint = spotlightBook.physical_price !== null && spotlightBook.physical_price !== undefined;
@@ -45,16 +45,16 @@
                         const spotMeta = (spotlightBook.pages ? Number(spotlightBook.pages) + ' pages • ' : '') + (spotlightBook.language || 'English') + (spotlightBook.isbn ? ' • ISBN: ' + spotlightBook.isbn : '');
                     %>
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="bn-badge-amber"><i class="bi bi-star-fill"></i> Featured Spotlight</span>
-                            <span class="small text-muted">
+                            <span class="bn-badge-amber"><i class="bi bi-bookmark-star-fill"></i> Editor's Shelf Pick</span>
+                            <span class="small" style="color: #CBD5E1;">
                                 <% if (Number(spotlightBook.review_count) > 0) { %>
-                                    <span class="bn-star-color"><i class="bi bi-star-fill"></i></span>
-                                    <strong class="text-navy"><%= Number(spotlightBook.avg_rating).toFixed(1) %></strong>
+                                    <span style="color: #FBBF24;"><i class="bi bi-star-fill"></i></span>
+                                    <strong class="text-white"><%= Number(spotlightBook.avg_rating).toFixed(1) %></strong>
                                     (<%= Number(spotlightBook.review_count) %>)
                                 <% } else { %>
-                                    Editor's Pick
+                                    Handpicked Edition
                                 <% } %>
-                                <% if (spotlightBook.pages) { %> &bull; <%= Number(spotlightBook.pages) %> pages<% } %>
+                                <% if (spotlightBook.pages) { %> &bull; <%= Number(spotlightBook.pages) %>p<% } %>
                             </span>
                         </div>
 
@@ -64,12 +64,12 @@
                             </a>
                             <div class="min-w-0 flex-grow-1">
                                 <div class="bn-book-category mb-1"><%= spotlightBook.category_name %></div>
-                                <h2 class="h6 fw-bold mb-1">
-                                    <a href="<%= spotPreviewUrl %>" class="text-decoration-none text-navy"><%= spotlightBook.title %></a>
+                                <h2 class="h6 fw-bold mb-1 bn-editorial-serif">
+                                    <a href="<%= spotPreviewUrl %>" class="text-decoration-none text-white"><%= spotlightBook.title %></a>
                                 </h2>
-                                <div class="small text-muted mb-2">by <%= spotlightBook.author_name %></div>
+                                <div class="small mb-2" style="color: #CBD5E1;">by <%= spotlightBook.author_name %></div>
 
-                                <div class="bn-spot-format-group mb-2">
+                                <div class="bn-spot-format-group flex-wrap mb-3">
                                     <% if (spotHasEbook) { %>
                                         <button type="button" class="bn-spot-format-btn <%= spotDefaultFormat === 'ebook' ? 'active' : '' %>" data-format="ebook" data-price="<%= formatPrice(spotlightBook.ebook_price) %>">
                                             eBook <%= formatPrice(spotlightBook.ebook_price) %>
@@ -80,26 +80,33 @@
                                             Print <%= formatPrice(spotlightBook.physical_price) %>
                                         </button>
                                     <% } %>
+                                    <% if (spotHasEbook && spotHasPrint) { const spotBothPrice = Number(spotlightBook.ebook_price) + Number(spotlightBook.physical_price); %>
+                                        <button type="button" class="bn-spot-format-btn" data-format="both" data-price="<%= formatPrice(spotBothPrice) %>">
+                                            Both <%= formatPrice(spotBothPrice) %>
+                                        </button>
+                                    <% } %>
                                 </div>
 
                                 <div class="d-flex flex-wrap gap-2">
-                                    <% if (currentUser && currentUser.role === 'customer') { %>
+                                    <% if (Number(spotlightBook.author_can_sell) === 0) { %>
+                                        <span class="btn btn-outline-light btn-sm disabled flex-grow-1">Orders Paused</span>
+                                    <% } else if (currentUser && currentUser.role === 'customer') { %>
                                         <form method="POST" action="/cart_action.php" class="d-inline flex-grow-1">
                                             <%- csrfField() %>
                                             <input type="hidden" name="action" value="add">
                                             <input type="hidden" name="book_id" value="<%= Number(spotlightBook.id) %>">
                                             <input type="hidden" name="format_type" id="bnSpotFormatInput" value="<%= spotDefaultFormat %>">
                                             <input type="hidden" name="quantity" value="1">
-                                            <button type="submit" class="btn btn-primary btn-sm w-100">
+                                            <button type="submit" class="btn bn-btn-amber btn-sm w-100">
                                                 <i class="bi bi-cart-plus me-1"></i>Add (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
                                             </button>
                                         </form>
                                     <% } else { %>
-                                        <a href="<%= spotPreviewUrl %>" class="btn btn-primary btn-sm flex-grow-1">
+                                        <a href="<%= spotPreviewUrl %>" class="btn bn-btn-amber btn-sm flex-grow-1">
                                             <i class="bi bi-bag me-1"></i>Buy (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
                                         </a>
                                     <% } %>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm bn-look-inside-btn"
+                                    <button type="button" class="btn btn-outline-light btn-sm bn-look-inside-btn"
                                             data-bs-toggle="modal" data-bs-target="#bnPreviewModal"
                                             data-title="<%= spotlightBook.title %>" data-author="<%= spotlightBook.author_name %>"
                                             data-category="<%= spotlightBook.category_name %>" data-cover="<%= coverUrl(spotlightBook.cover_image) %>"
@@ -112,18 +119,18 @@
                         </div>
                     <% } %>
 
-                    <div class="row text-center pt-3 border-top g-2" style="font-size: 0.78rem;">
+                    <div class="row text-center pt-3 bn-shelf-divider g-2" style="font-size: 0.77rem; color: #CBD5E1;">
                         <div class="col-4">
-                            <strong class="d-block text-navy"><i class="bi bi-lightning-charge text-primary me-1"></i>Instant PDF</strong>
-                            <span class="text-muted">eBook Delivery</span>
+                            <strong class="d-block text-white"><i class="bi bi-lightning-charge text-warning me-1"></i>Instant PDF</strong>
+                            <span>Digital Access</span>
                         </div>
-                        <div class="col-4 border-start border-end">
-                            <strong class="d-block text-navy"><i class="bi bi-geo-alt text-primary me-1"></i>Pan-India</strong>
-                            <span class="text-muted">Blue Dart</span>
+                        <div class="col-4" style="border-left: 1px solid rgba(255,255,255,0.14); border-right: 1px solid rgba(255,255,255,0.14);">
+                            <strong class="d-block text-white"><i class="bi bi-truck text-info me-1"></i>Multi-Courier</strong>
+                            <span>Order Tracking</span>
                         </div>
                         <div class="col-4">
-                            <strong class="d-block text-navy"><i class="bi bi-shield-check text-success me-1"></i>100% Payout</strong>
-                            <span class="text-muted">Direct to Author</span>
+                            <strong class="d-block text-white"><i class="bi bi-patch-check text-success me-1"></i>0% Cut</strong>
+                            <span>100% to Author</span>
                         </div>
                     </div>
                 </div>
@@ -132,42 +139,42 @@
     </div>
 </section>
 
-<section class="bn-trust-strip">
+<section class="bn-ribbon">
     <div class="container">
         <div class="row g-3">
             <div class="col-6 col-lg-3">
-                <div class="d-flex align-items-center gap-3">
-                    <span class="bn-feature-icon"><i class="bi bi-file-earmark-pdf"></i></span>
+                <div class="bn-ribbon-item">
+                    <span class="bn-ribbon-num">01</span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">Instant eBook</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">Verified PDF downloads anytime</div>
+                        <div class="fw-semibold" style="font-size: 0.88rem;">Buy Print, eBook, or Both</div>
+                        <div class="text-muted" style="font-size: 0.77rem;">Flexible formats on every book</div>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="d-flex align-items-center gap-3">
-                    <span class="bn-feature-icon"><i class="bi bi-truck"></i></span>
+                <div class="bn-ribbon-item">
+                    <span class="bn-ribbon-num">02</span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">Blue Dart Tracked</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">AWB tracking &amp; parcel updates</div>
+                        <div class="fw-semibold" style="font-size: 0.88rem;">Any Delivery Partner</div>
+                        <div class="text-muted" style="font-size: 0.77rem;">Blue Dart, India Post, Delhivery &amp; more</div>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="d-flex align-items-center gap-3">
-                    <span class="bn-feature-icon bn-feature-icon-amber"><i class="bi bi-qr-code-scan"></i></span>
+                <div class="bn-ribbon-item">
+                    <span class="bn-ribbon-num">03</span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">Direct Author UPI &amp; COD</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">Pay authors directly or on delivery</div>
+                        <div class="fw-semibold" style="font-size: 0.88rem;">Instant UPI &amp; COD</div>
+                        <div class="text-muted" style="font-size: 0.77rem;">Cashfree QR or Pay on Delivery</div>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="d-flex align-items-center gap-3">
-                    <span class="bn-feature-icon bn-feature-icon-forest"><i class="bi bi-patch-check"></i></span>
+                <div class="bn-ribbon-item">
+                    <span class="bn-ribbon-num">04</span>
                     <div>
-                        <div class="fw-semibold" style="font-size: 0.9rem;">0% Commission</div>
-                        <div class="text-muted" style="font-size: 0.78rem;">Authors keep 100% of every sale</div>
+                        <div class="fw-semibold" style="font-size: 0.88rem;">Publish First Book Free</div>
+                        <div class="text-muted" style="font-size: 0.77rem;">Upload free &amp; make your 1st sale</div>
                     </div>
                 </div>
             </div>
@@ -179,8 +186,8 @@
     <div class="container">
         <div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
             <div>
-                <h2 class="bn-section-heading">Featured &amp; Handpicked Books</h2>
-                <p class="bn-section-sub mb-0">Filter by subject, inspect sample contents with Look Inside, or save favorites.</p>
+                <h2 class="bn-section-heading bn-editorial-serif">Featured &amp; Handpicked Books</h2>
+                <p class="bn-section-sub mb-0">Filter by subject, inspect sample contents with Look Inside, or bookmark favorites.</p>
             </div>
             <a href="/books.php" class="btn btn-outline-primary btn-sm">View All Books <i class="bi bi-arrow-right ms-1"></i></a>
         </div>
@@ -211,23 +218,26 @@
 
 <section id="categories-section" class="bn-section bn-section-alt">
     <div class="container">
-        <div class="mb-4">
-            <h2 class="bn-section-heading">Popular Categories</h2>
-            <p class="bn-section-sub mb-0">Explore books across academic, technical, and literary genres.</p>
+        <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+            <div>
+                <h2 class="bn-section-heading bn-editorial-serif">Browse by Subject</h2>
+                <p class="bn-section-sub mb-0">Jump straight into academic handbooks, fiction, programming, and business reads.</p>
+            </div>
+            <a href="/books.php" class="small fw-semibold text-decoration-none">All Genres <i class="bi bi-arrow-right"></i></a>
         </div>
 
         <div class="row g-3">
             <% categories.forEach(function (cat) { %>
                 <div class="col-md-6 col-lg-4">
                     <a href="/books.php?category=<%= Number(cat.id) %>" class="bn-category-link">
-                        <div class="d-flex align-items-center gap-3 min-w-0">
-                            <span class="bn-feature-icon"><i class="bi bi-journal-bookmark"></i></span>
-                            <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
+                            <span class="bn-feature-icon flex-shrink-0"><i class="bi bi-journal-bookmark"></i></span>
+                            <div class="min-w-0 flex-grow-1">
                                 <div class="fw-semibold text-truncate"><%= cat.name %></div>
-                                <div class="small text-muted text-truncate"><%= cat.description || '' %></div>
+                                <div class="small text-muted bn-category-desc"><%= cat.description || '' %></div>
                             </div>
                         </div>
-                        <span class="bn-format-pill ms-2 flex-shrink-0">Browse <i class="bi bi-arrow-right ms-1"></i></span>
+                        <span class="bn-format-pill flex-shrink-0">Browse <i class="bi bi-arrow-right ms-1"></i></span>
                     </a>
                 </div>
             <% }); %>
@@ -239,8 +249,8 @@
     <div class="container">
         <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
             <div>
-                <h2 class="bn-section-heading">Recently Published Books</h2>
-                <p class="bn-section-sub mb-0">Fresh releases approved for readers in eBook and paperback formats.</p>
+                <h2 class="bn-section-heading bn-editorial-serif">Fresh Off the Press</h2>
+                <p class="bn-section-sub mb-0">Recently approved titles available in instant PDF and paperback editions.</p>
             </div>
             <a href="/books.php?sort=newest" class="btn btn-outline-primary btn-sm">Browse Latest <i class="bi bi-arrow-right ms-1"></i></a>
         </div>
@@ -254,6 +264,47 @@
         <% } else { %>
             <p class="text-muted">No books published yet.</p>
         <% } %>
+    </div>
+</section>
+
+<section class="pb-5">
+    <div class="container">
+        <div class="bn-author-cta-band">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-6">
+                    <span class="bn-badge-amber mb-2"><i class="bi bi-stars"></i> For Independent Authors</span>
+                    <h2 class="h3 fw-bold text-white bn-editorial-serif mb-2">Write, Publish &amp; Keep 100% of Every Book Sale.</h2>
+                    <p class="small mb-3" style="color: #CBD5E1;">
+                        Start with a Free Trial: register free, publish your first book or eBook for free, and complete your first customer order before choosing a subscription plan.
+                    </p>
+                    <a href="/register_author.php" class="btn bn-btn-amber px-4 py-2">
+                        Publish Your First Book Free <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+                <div class="col-lg-6">
+                    <div class="row g-3 small">
+                        <div class="col-sm-4">
+                            <div class="bn-trial-step-card">
+                                <div class="fw-bold text-warning mb-1">1. Join Free</div>
+                                <div style="color: #E2E8F0;">Create your author profile &amp; upload your first book or eBook.</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="bn-trial-step-card">
+                                <div class="fw-bold text-warning mb-1">2. Make 1st Sale</div>
+                                <div style="color: #E2E8F0;">Publish your first book free and complete your first customer order.</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="bn-trial-step-card">
+                                <div class="fw-bold text-warning mb-1">3. Sell Unlimited</div>
+                                <div style="color: #E2E8F0;">Subscribe after your 1st order to keep selling unlimited copies.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 

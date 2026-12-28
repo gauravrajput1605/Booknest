@@ -1,0 +1,56 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-0">Author Notifications</h1>
+        <p class="small text-muted mb-0">Alerts whenever a customer places a new order for your books.</p>
+    </div>
+    <% if (notifications.length) { %>
+        <form method="POST" action="/author/notifications.php">
+            <%- csrfField() %>
+            <input type="hidden" name="action" value="mark_all_read">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Mark All Read</button>
+        </form>
+    <% } %>
+</div>
+
+<% if (notifications.length) { %>
+    <div class="d-flex flex-column gap-3">
+        <% notifications.forEach(function (n) { const isSubNotif = /subscription|free trial/i.test(String(n.title || '')); %>
+            <div class="bn-form-box p-3 <%= Number(n.is_read) === 0 ? 'border-primary bg-subtle-blue' : '' %>">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="bn-format-pill"><%= isSubNotif ? 'Subscription Alert' : 'New Order' %></span>
+                            <span class="fw-semibold"><%= n.title %></span>
+                            <% if (Number(n.is_read) === 0) { %><span class="badge bg-primary">New</span><% } %>
+                        </div>
+                        <p class="small mb-2"><%= n.message %></p>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <span class="small text-muted"><%= formatDate(n.created_at, true) %></span>
+                            <% if (isSubNotif) { %>
+                                <a href="/author/subscription.php" class="btn btn-danger btn-sm">Purchase Subscription</a>
+                            <% } %>
+                            <a href="/author/orders.php?status=all" class="btn btn-outline-primary btn-sm">Customer Orders</a>
+                            <a href="/author/shipping.php" class="btn btn-primary btn-sm">Shipping &amp; Courier</a>
+                        </div>
+                    </div>
+                    <% if (Number(n.is_read) === 0) { %>
+                        <form method="POST" action="/author/notifications.php">
+                            <%- csrfField() %>
+                            <input type="hidden" name="action" value="mark_read">
+                            <input type="hidden" name="notification_id" value="<%= Number(n.id) %>">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Mark Read</button>
+                        </form>
+                    <% } %>
+                </div>
+            </div>
+        <% }); %>
+    </div>
+<% } else { %>
+    <div class="bn-form-box text-center py-5 text-muted">
+        No new order notifications yet. You will be alerted here as soon as a customer orders one of your books.
+    </div>
+<% } %>
+
+<%- include('../partials/dashboard_footer') %>

@@ -44,7 +44,8 @@ router.get(['/dashboard.php', '/dashboard', '/'], (req, res) => {
   const cfAuthorDash = cashfree.getAuthorDashboard(authorId);
 
   h.syncExpiredSubscriptions();
-  const activeSub = h.getActiveSubscription(authorId);
+  const sellingState = h.getAuthorSellingState(authorId);
+  const activeSub = sellingState.activeSub;
   const latestSub = h.getLatestSubscription(authorId);
   const remainingDays = activeSub ? h.getSubscriptionRemainingDays(activeSub.expiry_date) : 0;
 
@@ -73,6 +74,11 @@ router.get(['/dashboard.php', '/dashboard', '/'], (req, res) => {
     "SELECT COUNT(*) FROM order_items oi INNER JOIN books b ON b.id = oi.book_id WHERE b.author_id = ? AND oi.author_approval_status = 'pending_author'",
     [authorId]
   ) || 0);
+  const unreadNotifs = h.getUnreadNotificationsCount(user.id);
+  const latestUnreadNotif = db.get(
+    'SELECT title, message, created_at FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC, id DESC LIMIT 1',
+    [user.id]
+  );
 
   renderAuthor(req, res, 'author/dashboard', {
     pageTitle: `Author Dashboard - ${config.APP_NAME}`,
@@ -87,6 +93,38 @@ router.get(['/dashboard.php', '/dashboard', '/'], (req, res) => {
     salesStats,
     recentBooks,
     pendingCustomerOrders,
+    unreadNotifs,
+    latestUnreadNotif,
+    sellingState,
+  });
+});
+
+router.all(['/notifications.php', '/notifications'], (req, res) => {
+  const uid = req.currentUser.id;
+  if (req.method === 'POST') {
+    if (!mw.verifyCsrf(req, res)) return;
+    const action = String(req.body.action || '').trim();
+    if (action === 'mark_all_read') {
+      db.run('UPDATE notifications SET is_read = 1 WHERE user_id = ?', [uid]);
+      mw.setFlash(req, 'success', 'All notifications marked as read.');
+    } else if (action === 'mark_read') {
+      const nid = parseInt(req.body.notification_id || '0', 10) || 0;
+      if (nid > 0) db.run('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [nid, uid]);
+    }
+    return res.redirect('/author/notifications.php');
+  }
+  const notifications = db.all(
+    `SELECT n.*, o.order_number, o.shipping_name, o.shipping_city
+     FROM notifications n
+     LEFT JOIN orders o ON o.id = n.order_id
+     WHERE n.user_id = ?
+     ORDER BY n.created_at DESC, n.id DESC`,
+    [uid]
+  );
+  renderAuthor(req, res, 'author/notifications', {
+    pageTitle: `Author Notifications - ${config.APP_NAME}`,
+    activeMenu: 'notifications',
+    notifications,
   });
 });
 
@@ -96,7 +134,8 @@ router.all(['/subscription.php', '/subscription'], mw.upload.single('payment_scr
   const authorId = author.id;
 
   h.syncExpiredSubscriptions();
-  const activeSub = h.getActiveSubscription(authorId);
+  const sellingState = h.getAuthorSellingState(authorId);
+  const activeSub = sellingState.activeSub;
   const pendingSub = h.getPendingSubscription(authorId);
   const latestSub = h.getLatestSubscription(authorId);
   const plans = db.all('SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY price ASC');
@@ -196,6 +235,7 @@ router.all(['/subscription.php', '/subscription'], mw.upload.single('payment_scr
     activeMenu: 'subscription',
     author,
     activeSub,
+    sellingState,
     pendingSub,
     latestSub,
     plans,
@@ -265,7 +305,8 @@ router.all(['/subscription_pay.php', '/subscription_pay'], async (req, res) => {
 
 router.get(['/books.php', '/books'], (req, res) => {
   const author = getOrCreateAuthor(req.currentUser);
-  const activeSub = h.getActiveSubscription(author.id);
+  const sellingState = h.getAuthorSellingState(author.id);
+  const activeSub = sellingState.activeSub;
   const books = db.all(
     `SELECT b.*, c.name AS category_name, bs.admin_remarks, bs.reviewed_at,
             MAX(CASE WHEN bf.format_type = 'ebook' AND bf.is_available = 1 THEN bp.price END) AS ebook_price,
@@ -284,6 +325,7 @@ router.get(['/books.php', '/books'], (req, res) => {
     pageTitle: `My Books & Prices - ${config.APP_NAME}`,
     activeMenu: 'books',
     activeSub,
+    sellingState,
     books,
   });
 });
@@ -550,9 +592,9 @@ router.all(['/orders.php', '/orders'], (req, res) => {
             }
             h.logPaymentAudit(item.payment_id, item.order_id, user.id, 'author', 'author_approved_payment', `Author ${author.pen_name} approved ${item.format_type} book "${item.title}"`, req.ip);
             if (item.format_type === 'physical') {
-              h.createBooknestNotification(item.customer_id, item.order_id, orderItemId, 'order_accepted', 'Order Accepted by Author', `Author ${author.pen_name} accepted Order #${item.order_number} for "${item.title}" and is preparing it for Blue Dart dispatch.`);
+              h.createBooknestNotification(item.customer_id, item.order_id, orderItemId, 'order_accepted', 'Order Accepted by Author', `Author ${author.pen_name} accepted Order #${item.order_number} for "${item.title}" and is preparing it for courier dispatch.`);
             }
-            mw.setFlash(req, 'success', item.format_type === 'ebook' ? 'Payment verified and eBook unlocked for customer.' : 'Physical book order approved. You can now enter Blue Dart AWB tracking in Blue Dart Shipping.');
+            mw.setFlash(req, 'success', item.format_type === 'ebook' ? 'Payment verified and eBook unlocked for customer.' : 'Physical book order approved. You can now enter courier & tracking details in Shipping & Courier.');
           } else {
             const newAccess = item.format_type === 'ebook' ? 'revoked' : item.ebook_access;
             db.run(
@@ -616,7 +658,18 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
 
     if (action === 'dispatch_shipment') {
       const orderItemId = parseInt(req.body.order_item_id || '0', 10) || 0;
-      const courierService = 'Blue Dart';
+      const courierChoice = String(req.body.courier_partner || req.body.courier_service || 'Blue Dart').trim();
+      const customCourier = String(req.body.custom_courier_name || '').trim();
+      const presets = config.COURIER_PARTNERS || {};
+      let courierService = '';
+      if (courierChoice === 'Other') {
+        courierService = customCourier;
+      } else if (presets[courierChoice]) {
+        courierService = courierChoice;
+      } else if (courierChoice.length >= 2 && courierChoice.length <= 80) {
+        courierService = courierChoice;
+      }
+
       const consignment = h.normalizeConsignmentNumber(req.body.consignment_number || '');
       const dispatchDate = String(req.body.dispatch_date || '').trim();
       const trackingUrlRaw = String(req.body.tracking_url || '').trim();
@@ -624,10 +677,14 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
       const confirmCourier = req.body.confirm_speed_post !== undefined || req.body.confirm_courier !== undefined;
 
       const errors = [];
-      if (!confirmCourier) errors.push('Please confirm that the parcel was dispatched via Blue Dart.');
-      const consCheck = h.validateBlueDartAwb(consignment);
+      if (!courierService || courierService.length < 2 || courierService.length > 80) {
+        errors.push('Please select a delivery partner or enter a valid delivery partner name (2-80 characters).');
+      }
+      if (!confirmCourier) errors.push('Please confirm that the parcel was dispatched via the selected delivery partner.');
+      const consCheck = h.validateTrackingNumber(consignment);
       if (!consCheck.ok) errors.push(consCheck.error);
-      const urlCheck = h.validateTrackingUrl(trackingUrlRaw);
+      const defaultTrackingUrl = presets[courierService] || '';
+      const urlCheck = h.validateTrackingUrl(trackingUrlRaw, defaultTrackingUrl);
       if (!urlCheck.ok) errors.push(urlCheck.error);
       if (shippingNotes.length > 2000) errors.push('Shipped order information must be 2000 characters or fewer.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dispatchDate)) errors.push('Please enter a valid dispatch date (YYYY-MM-DD).');
@@ -659,7 +716,7 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
           let savedReceipt = existingShip ? existingShip.receipt_image : '';
           let receiptSha = existingShip ? existingShip.receipt_sha256 : '';
           if (req.file) {
-            const rcpt = h.saveImageUpload(req.file, config.UPLOAD_SHIPPING_RECEIPTS_PATH, `receipt_${Date.now()}_`, config.MAX_SCREENSHOT_SIZE);
+            const rcpt = h.saveReceiptUpload(req.file, config.UPLOAD_SHIPPING_RECEIPTS_PATH, `receipt_${Date.now()}_`, config.MAX_RECEIPT_SIZE);
             if (!rcpt.ok) throw new Error(rcpt.error);
             savedReceipt = rcpt.filename;
             receiptSha = rcpt.sha256;
@@ -779,7 +836,7 @@ router.all(['/shipping.php', '/shipping'], mw.upload.single('receipt_image'), (r
 
   const todayYmd = new Date().toISOString().slice(0, 10);
   renderAuthor(req, res, 'author/shipping', {
-    pageTitle: `Blue Dart Shipping - ${config.APP_NAME}`,
+    pageTitle: `Shipping & Courier - ${config.APP_NAME}`,
     activeMenu: 'shipping',
     filter,
     shipments,

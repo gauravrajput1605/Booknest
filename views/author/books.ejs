@@ -5,16 +5,21 @@
         <h1 class="h4 fw-bold mb-0">My Books &amp; Pricing</h1>
         <p class="small text-muted mb-0">Update eBook and physical book prices, manage stock, and check approval status.</p>
     </div>
-    <% if (activeSub) { %>
+    <% if (sellingState && sellingState.canPublishBooks) { %>
         <a href="/author/submit_book.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Submit New Book</a>
     <% } else { %>
-        <a href="/author/subscription.php" class="btn btn-danger btn-sm"><i class="bi bi-award me-1"></i>Renew Subscription to Publish</a>
+        <a href="/author/subscription.php" class="btn btn-danger btn-sm"><i class="bi bi-award me-1"></i>Purchase Subscription to Continue</a>
     <% } %>
 </div>
 
-<% if (!activeSub) { %>
+<% if (sellingState && sellingState.trialActive) { %>
+    <div class="alert alert-success small mb-4">
+        <strong>Free Trial Active:</strong> Publish your first book or eBook free and make your first customer order. A subscription is required to continue selling after your first order.
+    </div>
+<% } else if (!sellingState || !sellingState.canPublishBooks) { %>
     <div class="alert alert-warning small mb-4">
-        <strong>Subscription Inactive / Expired:</strong> Your existing books remain safely preserved, but uploading new books or editing book details is disabled until you <a href="/author/subscription.php" class="fw-semibold">activate or renew your subscription</a>.
+        <strong><%= (sellingState && sellingState.trialCompleted) ? 'Free Trial Ended — New Orders Disabled:' : 'Subscription Inactive / Expired:' %></strong>
+        Your existing books remain safely preserved, but uploading new books, editing details, and accepting new orders are temporarily disabled until you <a href="/author/subscription.php" class="fw-semibold">purchase a subscription plan</a>.
     </div>
 <% } %>
 
@@ -42,7 +47,7 @@
                             <td><%- bk.physical_price !== null ? Number(bk.stock_quantity) : '<span class="text-muted">-</span>' %></td>
                             <td><span class="badge bg-<%= statusBadgeClass(bk.status) %>"><%= statusLabel(bk.status) %></span></td>
                             <td>
-                                <% if (activeSub) { %>
+                                <% if (sellingState && sellingState.canPublishBooks) { %>
                                     <a href="/author/edit_book.php?id=<%= Number(bk.id) %>" class="btn btn-outline-primary btn-sm">Edit / Manage Price</a>
                                 <% } else { %>
                                     <span class="small text-muted">Subscription Required</span>

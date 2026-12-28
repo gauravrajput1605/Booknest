@@ -146,17 +146,21 @@
                             %>
                                 <tr class="bg-subtle-blue">
                                     <td colspan="6" class="small py-3 px-3">
-                                        <% if (isShippedOrLater) { %>
+                                        <% const itemCourier = item.courier_service || 'Courier Partner';
+                                           if (isShippedOrLater) { %>
                                             <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
                                                 <div>
                                                     <div class="fw-semibold text-navy mb-1">
-                                                        <i class="bi bi-truck me-1 text-primary"></i>Courier: Blue Dart
+                                                        <i class="bi bi-truck me-1 text-primary"></i>Courier: <%= itemCourier %>
                                                         <span class="badge bg-<%= statusBadgeClass(item.shipping_status) %> ms-2"><%= statusLabel(item.shipping_status) %></span>
                                                     </div>
-                                                    <div class="text-navy mb-1">Your book has been shipped. Track your parcel using your Blue Dart tracking number.</div>
-                                                    <div class="text-muted">
-                                                        <strong>Dispatch Date:</strong> <%= formatDate(item.dispatch_date) %> &bull;
-                                                        <strong>Blue Dart AWB / Tracking Number:</strong> <code><%= item.consignment_number %></code>
+                                                    <div class="text-navy mb-1">Your book has been shipped via <strong><%= itemCourier %></strong>. Track your parcel details or open live courier status.</div>
+                                                    <div class="text-muted d-flex flex-wrap align-items-center gap-2">
+                                                        <span><strong>Dispatch Date:</strong> <%= formatDate(item.dispatch_date) %></span>
+                                                        <span>&bull; <strong>AWB / Tracking No:</strong> <code><%= item.consignment_number %></code></span>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 bn-copy-awb-btn" data-awb="<%= item.consignment_number %>" title="Copy tracking number">
+                                                            <i class="bi bi-clipboard"></i> Copy
+                                                        </button>
                                                     </div>
                                                     <% if (item.shipping_notes) { %>
                                                         <div class="mt-2 p-2 rounded bg-white border">
@@ -171,14 +175,14 @@
                                                             <i class="bi bi-receipt me-1"></i>Shipping Receipt
                                                         </a>
                                                     <% } %>
-                                                    <a href="<%= item.tracking_url || BLUE_DART_TRACKING_URL %>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
-                                                        <i class="bi bi-box-arrow-up-right me-1"></i>Track My Order
+                                                    <a href="/customer/track_order.php?shipment_id=<%= Number(item.shipment_id) %>" class="btn btn-primary btn-sm">
+                                                        <i class="bi bi-geo-alt me-1"></i>Track My Order
                                                     </a>
                                                 </div>
                                             </div>
                                         <% } else { %>
                                             <div class="text-muted">
-                                                <i class="bi bi-truck me-1 text-primary"></i><strong>Courier:</strong> Blue Dart &bull; Dispatch details recorded (tracking activates once Shipped).
+                                                <i class="bi bi-truck me-1 text-primary"></i><strong>Courier:</strong> <%= itemCourier %> &bull; Dispatch details recorded (tracking activates once Shipped).
                                             </div>
                                         <% } %>
                                     </td>
@@ -196,5 +200,26 @@
         <a href="/books.php" class="btn btn-primary btn-sm">Browse Books</a>
     </div>
 <% } %>
+
+<script>
+(function () {
+    function copyAwb(awb, btn) {
+        if (!awb || !navigator.clipboard || !navigator.clipboard.writeText) return;
+        navigator.clipboard.writeText(awb).then(function () {
+            if (btn) {
+                var orig = btn.innerHTML;
+                btn.innerHTML = '<i class="bi bi-check2"></i> Copied';
+                setTimeout(function () { btn.innerHTML = orig; }, 1600);
+            }
+        }).catch(function () {});
+    }
+    document.querySelectorAll('.bn-copy-awb-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { copyAwb(btn.getAttribute('data-awb'), btn); });
+    });
+    document.querySelectorAll('.bn-copy-awb-link').forEach(function (link) {
+        link.addEventListener('click', function () { copyAwb(link.getAttribute('data-awb'), null); });
+    });
+})();
+</script>
 
 <%- include('../partials/dashboard_footer') %>

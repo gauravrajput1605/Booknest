@@ -1,20 +1,48 @@
 <%- include('../partials/dashboard_sidebar') %>
 
-<% if (!activeSub) { %>
+<% if (activeSub) { %>
+    <% if (remainingDays <= 7) { %>
+        <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <i class="bi bi-bell me-1"></i>
+                <strong>Renewal Reminder:</strong> Your subscription expires in <%= remainingDays %> <%= remainingDays === 1 ? 'day' : 'days' %>.
+            </div>
+            <a href="/author/subscription.php#renewSection" class="btn btn-primary btn-sm fw-semibold">Renew Subscription</a>
+        </div>
+    <% } %>
+<% } else if (sellingState && sellingState.trialActive) { %>
+    <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <i class="bi bi-stars me-1"></i>
+            <strong>Free Trial Active — Publish Your First Book Free:</strong> Upload your book or eBook and make your first customer order — or <a href="/author/subscription.php#renewSection" class="fw-semibold text-decoration-underline">subscribe anytime now</a> for unlimited orders right away.
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/author/submit_book.php" class="btn btn-success btn-sm fw-semibold">Upload Book</a>
+            <a href="/author/subscription.php#renewSection" class="btn btn-outline-success btn-sm fw-semibold">Subscribe Now</a>
+        </div>
+    </div>
+<% } else { %>
     <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <i class="bi bi-exclamation-octagon me-1"></i>
-            <strong>Subscription Required / Expired:</strong> Activate or renew your BookNest Author Subscription to upload, edit, or publish books.
+            <% if (sellingState && sellingState.trialCompleted) { %>
+                <strong>Free Trial Ended — New Orders Disabled:</strong> Your first successful order completed your Free Trial. Purchase a subscription plan to re-enable new orders and continue selling.
+            <% } else { %>
+                <strong>Subscription Required / Expired:</strong> Activate or renew your BookNest Author Subscription to upload books and accept new orders.
+            <% } %>
         </div>
-        <a href="/author/subscription.php" class="btn btn-danger btn-sm">Manage Subscription</a>
+        <a href="/author/subscription.php" class="btn btn-danger btn-sm">Purchase Subscription</a>
     </div>
-<% } else if (remainingDays <= 7) { %>
-    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+<% } %>
+
+<% if (typeof unreadNotifs !== 'undefined' && unreadNotifs > 0) { %>
+    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
-            <i class="bi bi-bell me-1"></i>
-            <strong>Renewal Reminder:</strong> Your subscription expires in <%= remainingDays %> <%= remainingDays === 1 ? 'day' : 'days' %>.
+            <i class="bi bi-bell-fill me-1 text-primary"></i>
+            <strong><%= latestUnreadNotif ? latestUnreadNotif.title : 'New Order Alert' %>:</strong>
+            <%= latestUnreadNotif ? latestUnreadNotif.message : ('You have ' + unreadNotifs + ' unread order notification(s).') %>
         </div>
-        <a href="/author/subscription.php#renewSection" class="btn btn-primary btn-sm fw-semibold">Renew Subscription</a>
+        <a href="/author/notifications.php" class="btn btn-primary btn-sm fw-semibold">View Notifications (<%= unreadNotifs %>)</a>
     </div>
 <% } %>
 
@@ -36,7 +64,7 @@
             <strong>0% Sales Commission</strong> (Keep 100% of your book sales)
         </p>
     </div>
-    <% if (activeSub) { %>
+    <% if (sellingState && sellingState.canPublishBooks) { %>
         <a href="/author/submit_book.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Submit New Book</a>
     <% } else { %>
         <a href="/author/subscription.php" class="btn btn-primary btn-sm"><i class="bi bi-award me-1"></i>Subscribe Now</a>
@@ -49,6 +77,10 @@
         <div class="d-flex gap-2 align-items-center">
             <% if (latestSub) { %>
                 <span class="badge bg-<%= statusBadgeClass(latestSub.status) %>"><%= statusLabel(latestSub.status) %></span>
+            <% } else if (sellingState && sellingState.trialActive) { %>
+                <span class="badge bg-success">Free Trial Active</span>
+            <% } else if (sellingState && sellingState.trialCompleted) { %>
+                <span class="badge bg-danger">Trial Ended &bull; Subscription Required</span>
             <% } else { %>
                 <span class="badge bg-danger">Not Subscribed</span>
             <% } %>
@@ -63,6 +95,10 @@
             <div class="col-6 col-md-3"><div class="text-muted">Expiry Date</div><div class="fw-semibold"><%= latestSub.expiry_date ? formatDate(latestSub.expiry_date) : '-' %></div></div>
             <div class="col-6 col-md-3"><div class="text-muted">Remaining Days</div><div class="fw-bold <%= remainingDays > 7 ? 'text-success' : (remainingDays > 0 ? 'text-primary' : 'text-danger') %>"><%= activeSub ? remainingDays + ' days' : '0 days' %></div></div>
         </div>
+    <% } else if (sellingState && sellingState.trialActive) { %>
+        <p class="small text-muted mb-0">You are currently on your <strong>Free Trial</strong>. Publish your first book or eBook for free and make your first customer order before subscribing.</p>
+    <% } else if (sellingState && sellingState.trialCompleted) { %>
+        <p class="small text-danger mb-0">Your Free Trial ended after your first successful order and new orders are temporarily disabled. Purchase a subscription plan to continue selling.</p>
     <% } else { %>
         <p class="small text-muted mb-0">No subscription found. Purchase a plan to unlock book publishing.</p>
     <% } %>
@@ -93,7 +129,7 @@
                             <td><%- bk.physical_price !== null ? formatPrice(bk.physical_price) : '<span class="text-muted">-</span>' %></td>
                             <td><span class="badge bg-<%= statusBadgeClass(bk.status) %>"><%= statusLabel(bk.status) %></span></td>
                             <td>
-                                <% if (activeSub) { %>
+                                <% if (sellingState && sellingState.canPublishBooks) { %>
                                     <a href="/author/edit_book.php?id=<%= Number(bk.id) %>" class="btn btn-outline-primary btn-sm">Edit / Prices</a>
                                 <% } else { %>
                                     <span class="small text-muted">Renew to edit</span>

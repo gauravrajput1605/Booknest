@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS `authors` (
   `upi_qr_image` TEXT DEFAULT NULL,
   `bank_details` TEXT DEFAULT NULL,
   `verified` INTEGER NOT NULL DEFAULT 0,
+  `trial_status` TEXT NOT NULL DEFAULT 'active' CHECK (`trial_status` IN ('active', 'completed')),
+  `trial_ended_at` TEXT DEFAULT NULL,
+  `first_order_id` INTEGER DEFAULT NULL,
   `created_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   `updated_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
@@ -526,10 +529,10 @@ INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `phone`, `a
 (4, 'Priya Sharma', 'priya@booknest.local', 'NEEDS_PASSWORD_INIT', 'customer', '9765432109', 'Flat 304, Rose Residency, Baner', 'Pune', 'Maharashtra', '411045', 'active'),
 (5, 'Vikram Rao', 'vikram@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9811223344', '9 Residency Road', 'Hyderabad', 'Telangana', '500001', 'active');
 
-INSERT INTO `authors` (`id`, `user_id`, `pen_name`, `bio`, `qualification`, `website`, `upi_id`, `upi_qr_image`, `bank_details`, `verified`) VALUES
-(1, 2, 'Aarav Kulkarni', 'Software educator and technical writer focusing on practical web development, databases, and computer science fundamentals for diploma and engineering students.', 'M.E. Computer Engineering', 'https://aaravwrites.example.com', 'aarav.books@upi', 'qr_author_1.png', 'HDFC Bank - A/C 50100022994821 - IFSC HDFC0000104', 1),
-(2, 3, 'Meera Deshmukh', 'Contemporary fiction author and essayist writing thoughtful stories about everyday resilience, coastal towns, and modern Indian families.', 'M.A. English Literature', 'https://meeradeshmukh.example.com', 'meera.books@upi', 'qr_author_2.png', 'SBI - A/C 30450011999104 - IFSC SBIN0000455', 1),
-(3, 5, 'Vikram Rao', 'Computer science instructor authoring concise handbooks on algorithms, Python, and technical interview preparation.', 'M.Tech Data Science', 'https://vikramrao.example.com', NULL, NULL, 'ICICI Bank - A/C 000401998877 - IFSC ICIC0000004', 1);
+INSERT INTO `authors` (`id`, `user_id`, `pen_name`, `bio`, `qualification`, `website`, `upi_id`, `upi_qr_image`, `bank_details`, `verified`, `trial_status`) VALUES
+(1, 2, 'Aarav Kulkarni', 'Software educator and technical writer focusing on practical web development, databases, and computer science fundamentals for diploma and engineering students.', 'M.E. Computer Engineering', 'https://aaravwrites.example.com', 'aarav.books@upi', 'qr_author_1.png', 'HDFC Bank - A/C 50100022994821 - IFSC HDFC0000104', 1, 'completed'),
+(2, 3, 'Meera Deshmukh', 'Contemporary fiction author and essayist writing thoughtful stories about everyday resilience, coastal towns, and modern Indian families.', 'M.A. English Literature', 'https://meeradeshmukh.example.com', 'meera.books@upi', 'qr_author_2.png', 'SBI - A/C 30450011999104 - IFSC SBIN0000455', 1, 'completed'),
+(3, 5, 'Vikram Rao', 'Computer science instructor authoring concise handbooks on algorithms, Python, and technical interview preparation.', 'M.Tech Data Science', 'https://vikramrao.example.com', NULL, NULL, 'ICICI Bank - A/C 000401998877 - IFSC ICIC0000004', 1, 'completed');
 
 INSERT INTO `author_vendors` (`author_id`, `cashfree_vendor_id`, `onboarding_status`, `test_settlement_info`, `environment`) VALUES
 (1, 'BN_AUTHOR_001', 'PENDING', '{"sandbox_upi":"success@upi","schedule_option":1,"mode":"sandbox_test_only"}', 'sandbox'),

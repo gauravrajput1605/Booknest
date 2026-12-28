@@ -52,7 +52,7 @@ router.get(['/cart.php', '/cart'], (req, res) => {
   const uid = req.currentUser.id;
   const cartItems = db.all(
     `SELECT c.id AS cart_id, c.book_id, c.format_type, c.quantity,
-            b.title, b.cover_image, b.status AS book_status,
+            b.title, b.author_id, b.cover_image, b.status AS book_status,
             a.pen_name AS author_name, bp.price AS unit_price, bf.is_available,
             COALESCE(inv.stock_quantity, 0) AS stock_quantity
      FROM cart c
@@ -69,7 +69,8 @@ router.get(['/cart.php', '/cart'], (req, res) => {
   for (const item of cartItems) {
     const linePrice = Number(item.unit_price || 0);
     subtotal += linePrice * Number(item.quantity);
-    if (item.book_status !== 'approved' || Number(item.is_available) !== 1 || linePrice <= 0) hasCheckoutIssue = true;
+    item.authorCanSell = h.getAuthorSellingState(item.author_id).canAcceptNewOrders;
+    if (!item.authorCanSell || item.book_status !== 'approved' || Number(item.is_available) !== 1 || linePrice <= 0) hasCheckoutIssue = true;
     if (item.format_type === 'physical' && Number(item.stock_quantity) < Number(item.quantity)) hasCheckoutIssue = true;
   }
   renderDash(req, res, 'customer/cart', {
@@ -124,6 +125,11 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
 
   const authorPayees = Array.from(authorMap.values());
   const errors = [];
+  for (const item of items) {
+    if (!h.getAuthorSellingState(item.author_id).canAcceptNewOrders) {
+      errors.push(`New orders for "${item.title}" are temporarily disabled until the author activates a subscription.`);
+    }
+  }
   const shipping = {
     shipping_name: user.name || '',
     shipping_phone: user.phone || '',
@@ -142,7 +148,7 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
       cfInactiveVendors.push({ author_name: info.author_name, cashfree_vendor_id: vRow.cashfree_vendor_id, onboarding_status: vRow.onboarding_status });
     }
   }
-  let selectedMethod = 'cashfree_sandbox';
+  let selectedMethod = (cfCfg.isSandboxConfigured || !hasPhysical || hasEbook) ? 'cashfree_sandbox' : 'cod';
 
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
@@ -178,6 +184,9 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
             let primaryAuthorId = null;
             for (const it of freshItems) {
               if (!primaryAuthorId) primaryAuthorId = it.author_id;
+              if (!h.getAuthorSellingState(it.author_id).canAcceptNewOrders) {
+                throw new Error(`New orders for "${it.title}" are temporarily disabled until the author activates a subscription.`);
+              }
               if (it.book_status !== 'approved' || Number(it.is_available) !== 1) throw new Error(`"${it.title}" is no longer available.`);
               if (it.format_type !== 'physical') throw new Error('Cash on Delivery is valid for Physical Book-only orders.');
               const stock = Number(db.scalar('SELECT stock_quantity FROM inventory WHERE book_id = ?', [it.book_id]) || 0);
@@ -213,7 +222,9 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
             );
 
             h.logPaymentAudit(payIns.lastInsertRowid, orderId, user.id, 'customer', 'cod_order_placed', `Cash on Delivery order placed for Order ${ordNum}`, req.ip);
-            h.createBooknestNotification(user.id, orderId, null, 'order_accepted', 'Cash on Delivery Order Accepted', `Your Cash on Delivery order #${ordNum} has been accepted and queued with the author for Blue Dart dispatch.`);
+            h.createBooknestNotification(user.id, orderId, null, 'order_accepted', 'Cash on Delivery Order Accepted', `Your Cash on Delivery order #${ordNum} has been accepted and queued with the author for courier dispatch.`);
+            h.notifyAuthorsForOrder(orderId, user.name, ordNum, 'Cash on Delivery');
+            h.consumeAuthorFreeTrialOnOrder(orderId, ordNum);
             db.run('DELETE FROM cart WHERE user_id = ?', [user.id]);
             return { ordNum, serverTotal };
           });
@@ -351,6 +362,63 @@ router.get(['/orders.php', '/orders'], (req, res) => {
   });
 });
 
+router.get(['/track_order.php', '/track_order'], (req, res) => {
+  const uid = req.currentUser.id;
+  const shipmentId = parseInt(req.query.shipment_id || '0', 10) || 0;
+  const orderId = parseInt(req.query.order_id || '0', 10) || 0;
+
+  let shipment = null;
+  if (shipmentId > 0) {
+    shipment = db.get(
+      `SELECT os.*, o.order_number, o.order_status, o.created_at AS order_created_at,
+              o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode,
+              oi.quantity, oi.subtotal, oi.author_approval_status, oi.author_reviewed_at,
+              b.id AS book_id, b.title AS book_title, b.cover_image,
+              a.pen_name AS author_name, p.payment_method
+       FROM order_shipments os
+       INNER JOIN order_items oi ON oi.id = os.order_item_id
+       INNER JOIN orders o ON o.id = os.order_id
+       INNER JOIN books b ON b.id = oi.book_id
+       INNER JOIN authors a ON a.id = b.author_id
+       LEFT JOIN payments p ON p.order_id = o.id
+       WHERE os.id = ? AND o.user_id = ? LIMIT 1`,
+      [shipmentId, uid]
+    );
+  } else if (orderId > 0) {
+    shipment = db.get(
+      `SELECT os.*, o.order_number, o.order_status, o.created_at AS order_created_at,
+              o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode,
+              oi.quantity, oi.subtotal, oi.author_approval_status, oi.author_reviewed_at,
+              b.id AS book_id, b.title AS book_title, b.cover_image,
+              a.pen_name AS author_name, p.payment_method
+       FROM order_shipments os
+       INNER JOIN order_items oi ON oi.id = os.order_item_id
+       INNER JOIN orders o ON o.id = os.order_id
+       INNER JOIN books b ON b.id = oi.book_id
+       INNER JOIN authors a ON a.id = b.author_id
+       LEFT JOIN payments p ON p.order_id = o.id
+       WHERE os.order_id = ? AND o.user_id = ? ORDER BY os.id DESC LIMIT 1`,
+      [orderId, uid]
+    );
+  }
+
+  if (!shipment) {
+    mw.setFlash(req, 'warning', 'Shipment tracking details are not available yet for that order.');
+    return res.redirect('/customer/orders.php');
+  }
+
+  const courierName = shipment.courier_service || 'Courier Partner';
+  const externalTrackUrl = h.resolveCourierTrackingUrl(courierName, shipment.tracking_url, shipment.consignment_number);
+
+  renderDash(req, res, 'customer/track_order', {
+    pageTitle: `Track Order #${shipment.order_number} - ${config.APP_NAME}`,
+    activeMenu: 'orders',
+    shipment,
+    courierName,
+    externalTrackUrl,
+  });
+});
+
 router.get(['/ebooks.php', '/ebooks'], (req, res) => {
   const ebooks = db.all(
     `SELECT o.id AS order_id, o.order_number, o.is_demo, o.payment_status, o.created_at AS purchased_at,
@@ -388,7 +456,7 @@ router.all(['/notifications.php', '/notifications'], (req, res) => {
     return res.redirect('/customer/notifications.php');
   }
   const notifications = db.all(
-    `SELECT n.*, o.order_number, os.id AS shipment_id, os.consignment_number, os.tracking_url
+    `SELECT n.*, o.order_number, os.id AS shipment_id, os.courier_service, os.consignment_number, os.tracking_url
      FROM notifications n LEFT JOIN orders o ON o.id = n.order_id LEFT JOIN order_shipments os ON os.order_item_id = n.order_item_id
      WHERE n.user_id = ? ORDER BY n.created_at DESC, n.id DESC`,
     [uid]

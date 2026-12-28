@@ -45,6 +45,34 @@ document.addEventListener('DOMContentLoaded', function () {
     const stockNoticeEl = document.getElementById('selectedFormatStock');
     const addToCartBtn = document.getElementById('addToCartBtn');
 
+    function formatInrNum(num) {
+      const n = Number(num || 0);
+      if (Math.floor(n) === n) return '₹' + Math.round(n).toLocaleString('en-IN');
+      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updateSelectedPrice(checked) {
+      if (!selectedPriceEl || !checked) return;
+      const format = checked.value;
+      if (format === 'both') {
+        const ebookP = parseFloat(checked.getAttribute('data-ebook-price') || '0');
+        const physP = parseFloat(checked.getAttribute('data-physical-price') || '0');
+        const qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || '1', 10) || 1) : 1;
+        selectedPriceEl.textContent = formatInrNum(ebookP + physP * qty);
+        return;
+      }
+      if (format === 'physical') {
+        const physP = parseFloat(checked.getAttribute('data-physical-price') || '0');
+        const qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || '1', 10) || 1) : 1;
+        if (physP > 0) {
+          selectedPriceEl.textContent = formatInrNum(physP * qty);
+          return;
+        }
+      }
+      const price = checked.getAttribute('data-price') || '';
+      if (price !== '') selectedPriceEl.textContent = price;
+    }
+
     function updateFormatState() {
       const checked = document.querySelector('input[name="format_type"]:checked');
       document.querySelectorAll('.bn-format-option').forEach(function (box) {
@@ -57,14 +85,9 @@ document.addEventListener('DOMContentLoaded', function () {
       if (parentBox) parentBox.classList.add('selected');
 
       const format = checked.value;
-      const price = checked.getAttribute('data-price') || '';
       const stock = parseInt(checked.getAttribute('data-stock') || '0', 10);
 
-      if (selectedPriceEl && price !== '') {
-        selectedPriceEl.textContent = price;
-      }
-
-      if (format === 'physical') {
+      if (format === 'physical' || format === 'both') {
         if (qtyGroup) qtyGroup.classList.remove('d-none');
         if (qtyInput) {
           qtyInput.disabled = stock <= 0;
@@ -74,9 +97,15 @@ document.addEventListener('DOMContentLoaded', function () {
           }
         }
         if (stockNoticeEl) {
-          stockNoticeEl.textContent = stock > 0
-            ? 'In stock: ' + stock + ' copies available for delivery.'
-            : 'Currently out of stock for physical delivery.';
+          if (format === 'both') {
+            stockNoticeEl.textContent = stock > 0
+              ? 'Includes instant eBook PDF (x1) + Physical copy (' + stock + ' in stock for delivery).'
+              : 'Physical copy is currently out of stock. Select eBook only to download PDF.';
+          } else {
+            stockNoticeEl.textContent = stock > 0
+              ? 'In stock: ' + stock + ' copies available for delivery.'
+              : 'Currently out of stock for physical delivery.';
+          }
           stockNoticeEl.className = stock > 0 ? 'small text-success mt-2' : 'small text-danger mt-2';
         }
         if (addToCartBtn) {
@@ -85,6 +114,7 @@ document.addEventListener('DOMContentLoaded', function () {
       } else {
         if (qtyGroup) qtyGroup.classList.add('d-none');
         if (qtyInput) {
+          qtyInput.disabled = false;
           qtyInput.value = '1';
         }
         if (stockNoticeEl) {
@@ -95,11 +125,17 @@ document.addEventListener('DOMContentLoaded', function () {
           addToCartBtn.disabled = false;
         }
       }
+      updateSelectedPrice(checked);
     }
 
     formatRadios.forEach(function (radio) {
       radio.addEventListener('change', updateFormatState);
     });
+    if (qtyInput) {
+      qtyInput.addEventListener('input', function () {
+        updateSelectedPrice(document.querySelector('input[name="format_type"]:checked'));
+      });
+    }
     updateFormatState();
   }
 

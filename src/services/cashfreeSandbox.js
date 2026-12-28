@@ -308,6 +308,9 @@ async function createSplitOrder(user, shipping, baseAppUrl) {
   let allAuthorsActive = true;
 
   for (const item of preItems) {
+    if (!h.getAuthorSellingState(item.author_id).canAcceptNewOrders) {
+      throw new Error(`New orders for "${item.title}" are temporarily disabled until the author activates a subscription.`);
+    }
     if (item.book_status !== 'approved' || Number(item.is_available) !== 1) {
       throw new Error(`"${item.title}" is no longer available for purchase.`);
     }
@@ -548,6 +551,9 @@ function applyVerifiedPaymentState(merchantOrderId, cfOrderData, cfPaymentsList,
         `Cashfree Sandbox Payment Confirmed #${merchantOrderId}`,
         `Your Cashfree Sandbox payment was verified. ${hasEbook ? 'eBooks are unlocked in Purchased eBooks. ' : ''}${hasPhysical ? 'Physical books are ready for author dispatch.' : ''}`
       );
+      const custName = String(db.scalar('SELECT name FROM users WHERE id = ?', [customerId]) || 'Customer');
+      h.notifyAuthorsForOrder(orderId, custName, merchantOrderId, 'Paid via Cashfree');
+      h.consumeAuthorFreeTrialOnOrder(orderId, merchantOrderId);
       return { status: 'PAID', message: 'Cashfree Sandbox payment verified! eBooks unlocked and vendor allocations confirmed.' };
     }
 
@@ -885,6 +891,7 @@ function applySubscriptionPaymentState(merchantOrderId, cfOrderData, cfPaymentsL
         "UPDATE cashfree_subscription_orders SET payment_status = 'paid', subscription_id = ?, cf_payment_id = COALESCE(NULLIF(?, ''), cf_payment_id), bank_reference = NULLIF(?, ''), raw_response = ? WHERE id = ?",
         [subscriptionId, cfPayId, bankRef, JSON.stringify({ order: cfOrderData, payment: latestPayment }), row.id]
       );
+      h.markAuthorTrialCompletedOnSubscribe(authorId, row.plan_name);
       return { status: 'PAID', message: `Subscription activated until ${h.formatDate(expiryDate)}!` };
     }
 

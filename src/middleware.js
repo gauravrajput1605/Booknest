@@ -98,11 +98,13 @@ function requireRole(roles) {
 }
 
 function requireActiveAuthorSubscription(req, res, authorId) {
-  const active = h.getActiveSubscription(authorId);
-  if (!active) {
+  const state = h.getAuthorSellingState(authorId);
+  if (!state.canPublishBooks) {
     const latest = h.getLatestSubscription(authorId);
     if (latest && latest.status === 'pending') {
       setFlash(req, 'warning', 'Your subscription payment is currently pending Admin verification. You can publish or edit books once approved.');
+    } else if (state.trialCompleted) {
+      setFlash(req, 'danger', 'Your Free Trial ended after your first successful order, and new orders are temporarily disabled. Purchase a subscription plan below to continue selling and publishing.');
     } else if (latest && latest.status === 'expired') {
       setFlash(req, 'danger', 'Your author subscription has expired. Please renew a subscription plan to upload, edit, or publish books.');
     } else if (latest && latest.status === 'suspended') {
@@ -113,7 +115,7 @@ function requireActiveAuthorSubscription(req, res, authorId) {
     res.redirect('/author/subscription.php');
     return null;
   }
-  return active;
+  return state.activeSub || { is_trial: true, plan_name: 'Free Trial (First Book & Sale)', status: 'active' };
 }
 
 let cssVer = 1;
@@ -138,6 +140,8 @@ function attachGlobals(req, res, next) {
   res.locals.CURRENCY_SYMBOL = config.CURRENCY_SYMBOL;
   res.locals.CURRENCY_CODE = config.CURRENCY_CODE;
   res.locals.BLUE_DART_TRACKING_URL = config.BLUE_DART_TRACKING_URL;
+  res.locals.COURIER_PARTNERS = config.COURIER_PARTNERS;
+  res.locals.resolveCourierTrackingUrl = h.resolveCourierTrackingUrl;
   res.locals.BOOKNEST_SUBSCRIPTION_UPI_ID = config.getBooknestUpiId();
   res.locals.url = h.url;
   res.locals.formatPrice = h.formatPrice;
@@ -177,6 +181,7 @@ function getSidebarMenus(role, userId) {
   }
   if (role === 'author') {
     const authRow = h.getAuthorByUser(userId);
+    const unreadNotifs = h.getUnreadNotificationsCount(userId);
     let pendingOrderCount = 0;
     let readyToShipCount = 0;
     if (authRow) {
@@ -198,9 +203,10 @@ function getSidebarMenus(role, userId) {
     }
     return [
       { key: 'dashboard', label: 'Dashboard', icon: 'bi-speedometer2', href: '/author/dashboard.php' },
+      { key: 'notifications', label: 'Notifications', badge: unreadNotifs, icon: 'bi-bell', href: '/author/notifications.php' },
       { key: 'subscription', label: 'Subscription', icon: 'bi-award', href: '/author/subscription.php' },
       { key: 'orders', label: 'Customer Orders', badge: pendingOrderCount, icon: 'bi-box-seam', href: '/author/orders.php' },
-      { key: 'shipping', label: 'Blue Dart Shipping', badge: readyToShipCount, icon: 'bi-truck', href: '/author/shipping.php' },
+      { key: 'shipping', label: 'Shipping & Courier', badge: readyToShipCount, icon: 'bi-truck', href: '/author/shipping.php' },
       { key: 'submit_book', label: 'Submit New Book', icon: 'bi-plus-square', href: '/author/submit_book.php' },
       { key: 'books', label: 'My Books & Prices', icon: 'bi-journal-bookmark', href: '/author/books.php' },
       { key: 'sales', label: 'Sales History', icon: 'bi-graph-up', href: '/author/sales.php' },
@@ -219,7 +225,7 @@ function getSidebarMenus(role, userId) {
     { key: 'books', label: 'Manage Books & Stock', icon: 'bi-book', href: '/admin/books.php' },
     { key: 'categories', label: 'Categories', icon: 'bi-tags', href: '/admin/categories.php' },
     { key: 'orders', label: 'Orders', icon: 'bi-box-seam', href: '/admin/orders.php' },
-    { key: 'shipping', label: 'Blue Dart Shipments', icon: 'bi-truck', href: '/admin/shipping.php' },
+    { key: 'shipping', label: 'Courier Shipments', icon: 'bi-truck', href: '/admin/shipping.php' },
     { key: 'payments', label: 'Customer Payments', badge: flaggedPayCount, icon: 'bi-credit-card', href: '/admin/payments.php' },
     { key: 'customers', label: 'Customers', icon: 'bi-people', href: '/admin/customers.php' },
     { key: 'authors', label: 'Authors', icon: 'bi-pen', href: '/admin/authors.php' },

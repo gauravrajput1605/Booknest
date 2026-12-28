@@ -30,7 +30,9 @@
                                             <div>
                                                 <a href="/book_details.php?id=<%= Number(item.book_id) %>" class="fw-semibold text-decoration-none text-navy"><%= item.title %></a>
                                                 <div class="small text-muted">by <%= item.author_name %></div>
-                                                <% if (stockIssue) { %>
+                                                <% if (item.authorCanSell === false) { %>
+                                                    <div class="small text-danger">New orders for this author are temporarily disabled (subscription required).</div>
+                                                <% } else if (stockIssue) { %>
                                                     <div class="small text-danger">Only <%= Number(item.stock_quantity) %> left in stock.</div>
                                                 <% } %>
                                             </div>

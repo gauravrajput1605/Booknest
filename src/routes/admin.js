@@ -282,7 +282,7 @@ router.all(['/shipping.php', '/shipping'], (req, res) => {
      ${where} ORDER BY (s.correction_status = 'pending_admin') DESC, s.dispatch_date DESC, s.id DESC`
   );
   const pendingCorr = Number(db.scalar("SELECT COUNT(*) FROM order_shipments WHERE correction_status = 'pending_admin'") || 0);
-  renderAdmin(req, res, 'admin/shipping', { pageTitle: `Blue Dart Shipments - ${config.APP_NAME}`, activeMenu: 'shipping', filter, shipments, pendingCorr });
+  renderAdmin(req, res, 'admin/shipping', { pageTitle: `Courier Shipments - ${config.APP_NAME}`, activeMenu: 'shipping', filter, shipments, pendingCorr });
 });
 
 router.all(['/payments.php', '/payments'], (req, res) => {
@@ -436,6 +436,7 @@ router.all(['/reports.php', '/reports'], (req, res) => {
               }
               db.run("UPDATE author_subscriptions SET status = 'active', start_date = ?, expiry_date = ?, admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [startDate, expiryDate, remarks || 'Approved after bank UTR verification', user.id, now, subscriptionId]);
               if (sub.sub_payment_id) db.run("UPDATE subscription_payments SET payment_status = 'approved', rejection_reason = NULL, verified_by = ?, verified_at = ? WHERE id = ?", [user.id, now, sub.sub_payment_id]);
+              h.markAuthorTrialCompletedOnSubscribe(sub.author_id, sub.plan_name);
               mw.setFlash(req, 'success', `Subscription #${subscriptionId} approved until ${h.formatDate(expiryDate)}.`);
             } else if (action === 'reject_sub') {
               const reason = remarks || 'Payment could not be verified in bank records.';
@@ -449,6 +450,7 @@ router.all(['/reports.php', '/reports'], (req, res) => {
               const startDate = sub.start_date || now;
               db.run("UPDATE author_subscriptions SET status = 'expired' WHERE author_id = ? AND status = 'active' AND id != ?", [sub.author_id, subscriptionId]);
               db.run("UPDATE author_subscriptions SET status = 'active', start_date = ?, expiry_date = ?, admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [startDate, newExpiry, remarks || `Extended by +${extraDays} days`, user.id, now, subscriptionId]);
+              h.markAuthorTrialCompletedOnSubscribe(sub.author_id, sub.plan_name);
               mw.setFlash(req, 'success', `Subscription #${subscriptionId} extended by ${extraDays} days.`);
             } else if (action === 'suspend_sub') {
               db.run("UPDATE author_subscriptions SET status = 'suspended', admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [remarks || 'Suspended by Admin', user.id, now, subscriptionId]);

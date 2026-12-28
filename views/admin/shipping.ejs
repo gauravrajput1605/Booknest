@@ -2,8 +2,8 @@
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
-        <h1 class="h4 fw-bold mb-0">Blue Dart Parcel Shipments</h1>
-        <p class="small text-muted mb-0">Monitor author-dispatched Blue Dart parcels, AWB tracking numbers, receipts, and correction requests.</p>
+        <h1 class="h4 fw-bold mb-0">Courier Parcel Shipments</h1>
+        <p class="small text-muted mb-0">Monitor author-dispatched parcels across delivery partners, tracking numbers, receipts, and correction requests.</p>
     </div>
     <div class="btn-group btn-group-sm">
         <a href="?filter=all" class="btn <%= filter === 'all' ? 'btn-primary' : 'btn-outline-primary' %>">All</a>
@@ -38,7 +38,10 @@
                             <td><span class="badge bg-<%= statusBadgeClass(sh.shipping_status) %>"><%= statusLabel(sh.shipping_status) %></span></td>
                             <td class="text-nowrap">
                                 <div class="d-flex flex-wrap gap-1">
-                                    <a href="<%= sh.tracking_url || BLUE_DART_TRACKING_URL %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Track</a>
+                                    <% const shTrackUrl = resolveCourierTrackingUrl(sh.courier_service, sh.tracking_url, sh.consignment_number); %>
+                                    <% if (shTrackUrl) { %>
+                                        <a href="<%= shTrackUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Track</a>
+                                    <% } %>
                                     <% if (sh.shipping_status === 'shipped') { %>
                                         <form method="POST" action="/admin/shipping.php" class="d-inline">
                                             <%- csrfField() %><input type="hidden" name="shipment_id" value="<%= Number(sh.id) %>">
@@ -57,7 +60,7 @@
                         </tr>
                     <% }); %>
                 <% } else { %>
-                    <tr><td colspan="7" class="text-center text-muted py-4">No Blue Dart shipments found.</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted py-4">No courier shipments found.</td></tr>
                 <% } %>
             </tbody>
         </table>

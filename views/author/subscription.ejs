@@ -5,12 +5,22 @@
         <h1 class="h4 fw-bold mb-0">Author Subscription</h1>
         <p class="small text-muted mb-0">BookNest charges <strong>0% commission</strong> on your book sales. Subscribe to publish and sell books.</p>
     </div>
-    <% if (activeSub) { %>
+    <% if (sellingState && sellingState.canPublishBooks) { %>
         <a href="/author/submit_book.php" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Submit New Book</a>
     <% } %>
 </div>
 
-<% if (activeSub && remainingDays <= 7) { %>
+<% if (sellingState && sellingState.trialCompleted) { %>
+    <div class="alert alert-danger small">
+        <strong><i class="bi bi-exclamation-octagon me-1"></i>Free Trial Ended — New Orders Disabled:</strong>
+        You received your first successful order and your Free Trial has ended. Purchase a subscription plan below to re-enable new orders and continue selling with 0% commission.
+    </div>
+<% } else if (sellingState && sellingState.trialActive) { %>
+    <div class="alert alert-success small">
+        <strong><i class="bi bi-stars me-1"></i>Free Trial Active:</strong>
+        Publish your first book or eBook for free and make your first customer order. Want unlimited orders right away? You can purchase a subscription plan below <strong>before</strong> completing your first order.
+    </div>
+<% } else if (activeSub && remainingDays <= 7) { %>
     <div class="alert alert-warning small">
         <strong><i class="bi bi-bell me-1"></i>Renewal Reminder:</strong>
         Your subscription expires in <strong><%= remainingDays %> <%= remainingDays === 1 ? 'day' : 'days' %></strong> (<%= formatDate(activeSub.expiry_date) %>). Renew below to keep uninterrupted publishing access.
@@ -22,6 +32,10 @@
         <h2 class="h6 fw-semibold mb-0">Current Subscription Status</h2>
         <% if (latestSub) { %>
             <span class="badge bg-<%= statusBadgeClass(latestSub.status) %> fs-6 px-3 py-1"><%= statusLabel(latestSub.status) %></span>
+        <% } else if (sellingState && sellingState.trialActive) { %>
+            <span class="badge bg-success fs-6 px-3 py-1">Free Trial Active</span>
+        <% } else if (sellingState && sellingState.trialCompleted) { %>
+            <span class="badge bg-danger fs-6 px-3 py-1">Trial Ended &bull; Subscription Required</span>
         <% } else { %>
             <span class="badge bg-danger fs-6 px-3 py-1">No Active Plan</span>
         <% } %>
@@ -38,6 +52,10 @@
         <% if (latestSub.status === 'rejected' && latestSub.rejection_reason) { %>
             <div class="alert alert-danger small mt-3 mb-0"><strong>Rejection Reason:</strong> <%= latestSub.rejection_reason %></div>
         <% } %>
+    <% } else if (sellingState && sellingState.trialActive) { %>
+        <p class="small text-muted mb-0">Your Free Trial is active — publish your first book free and make your first customer order. Subscribe below anytime to continue selling without interruption.</p>
+    <% } else if (sellingState && sellingState.trialCompleted) { %>
+        <p class="small text-danger mb-0">Your Free Trial ended after your first successful customer order, and new orders are temporarily disabled. Choose a subscription plan below to continue selling.</p>
     <% } else { %>
         <p class="small text-muted mb-0">You have not subscribed to a publishing plan yet. Choose a plan below to activate your author account.</p>
     <% } %>
