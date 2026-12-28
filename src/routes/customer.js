@@ -6,6 +6,7 @@ const db = require('../db');
 const h = require('../helpers');
 const mw = require('../middleware');
 const cashfree = require('../services/cashfreeSandbox');
+const emailService = require('../services/emailService');
 
 const router = express.Router();
 router.use(mw.requireRole('customer'));
@@ -49,36 +50,12 @@ router.get(['/dashboard.php', '/dashboard', '/'], (req, res) => {
 });
 
 router.get(['/cart.php', '/cart'], (req, res) => {
-  const uid = req.currentUser.id;
-  const cartItems = db.all(
-    `SELECT c.id AS cart_id, c.book_id, c.format_type, c.quantity,
-            b.title, b.author_id, b.cover_image, b.status AS book_status,
-            a.pen_name AS author_name, bp.price AS unit_price, bf.is_available,
-            COALESCE(inv.stock_quantity, 0) AS stock_quantity
-     FROM cart c
-     INNER JOIN books b ON b.id = c.book_id
-     INNER JOIN authors a ON a.id = b.author_id
-     LEFT JOIN book_formats bf ON bf.book_id = c.book_id AND bf.format_type = c.format_type
-     LEFT JOIN book_prices bp ON bp.book_id = c.book_id AND bp.format_type = c.format_type
-     LEFT JOIN inventory inv ON inv.book_id = c.book_id
-     WHERE c.user_id = ? ORDER BY c.added_at DESC`,
-    [uid]
-  );
-  let subtotal = 0;
-  let hasCheckoutIssue = false;
-  for (const item of cartItems) {
-    const linePrice = Number(item.unit_price || 0);
-    subtotal += linePrice * Number(item.quantity);
-    item.authorCanSell = h.getAuthorSellingState(item.author_id).canAcceptNewOrders;
-    if (!item.authorCanSell || item.book_status !== 'approved' || Number(item.is_available) !== 1 || linePrice <= 0) hasCheckoutIssue = true;
-    if (item.format_type === 'physical' && Number(item.stock_quantity) < Number(item.quantity)) hasCheckoutIssue = true;
-  }
-  renderDash(req, res, 'customer/cart', {
+  const cartSummary = h.fetchCartViewItems(req, req.currentUser);
+  renderDash(req, res, 'public/cart', {
     pageTitle: `My Cart - ${config.APP_NAME}`,
     activeMenu: 'cart',
-    cartItems,
-    subtotal,
-    hasCheckoutIssue,
+    isCustomerPanel: true,
+    ...cartSummary,
   });
 });
 
@@ -109,19 +86,24 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
 
   let hasPhysical = false;
   let hasEbook = false;
-  let totalAmount = 0;
+  let subtotalAmount = 0;
   const authorMap = new Map();
 
   for (const item of items) {
     if (item.format_type === 'physical') hasPhysical = true;
     else hasEbook = true;
     const lineAmt = Number(item.unit_price || 0) * Number(item.quantity);
-    totalAmount += lineAmt;
+    subtotalAmount += lineAmt;
     if (!authorMap.has(item.author_id)) {
       authorMap.set(item.author_id, { author_name: item.author_name, amount: 0 });
     }
     authorMap.get(item.author_id).amount += lineAmt;
   }
+
+  subtotalAmount = Math.round(subtotalAmount * 100) / 100;
+  const cfCfg = config.getCashfreeConfig();
+  const deliveryCharge = hasPhysical && cfCfg.deliveryCharge > 0 ? cfCfg.deliveryCharge : 0;
+  const totalAmount = Math.round((subtotalAmount + deliveryCharge) * 100) / 100;
 
   const authorPayees = Array.from(authorMap.values());
   const errors = [];
@@ -130,16 +112,18 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
       errors.push(`New orders for "${item.title}" are temporarily disabled until the author activates a subscription.`);
     }
   }
+  const existingAddrParts = String(user.address || '').split(',');
   const shipping = {
     shipping_name: user.name || '',
     shipping_phone: user.phone || '',
-    shipping_address: user.address || '',
+    shipping_house: existingAddrParts[0] ? existingAddrParts[0].trim() : '',
+    shipping_street: existingAddrParts.slice(1).join(',').trim(),
     shipping_city: user.city || '',
     shipping_state: user.state || '',
     shipping_pincode: user.pincode || '',
+    shipping_country: 'India',
   };
 
-  const cfCfg = config.getCashfreeConfig();
   const cfEsCached = cashfree.getCachedEasySplitStatus();
   const cfInactiveVendors = [];
   for (const [aid, info] of authorMap.entries()) {
@@ -153,15 +137,24 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
     for (const k of Object.keys(shipping)) shipping[k] = String(req.body[k] || '').trim();
+    if (!shipping.shipping_country) shipping.shipping_country = 'India';
+    const combinedAddress = [shipping.shipping_house, shipping.shipping_street].filter(Boolean).join(', ');
+    shipping.shipping_address = combinedAddress;
+
     selectedMethod = String(req.body.payment_method || 'cashfree_sandbox').trim();
     const isCf = selectedMethod === 'cashfree_sandbox';
     const isCod = selectedMethod === 'cod';
 
     if (!isCf && !isCod) errors.push('Please select Cashfree Payment Gateway or Cash on Delivery.');
+    if (!shipping.shipping_name) errors.push('Full Name is required.');
+    if (!h.validateMobilePhone(shipping.shipping_phone)) errors.push('Please enter a valid 10-digit mobile number.');
     if (hasPhysical) {
-      if (!shipping.shipping_name || !shipping.shipping_phone || !shipping.shipping_address || !shipping.shipping_city || !shipping.shipping_state || !shipping.shipping_pincode) {
-        errors.push('Please fill in all delivery address fields for physical book shipping.');
-      }
+      if (!shipping.shipping_house) errors.push('House / Flat Number is required for physical delivery.');
+      if (!shipping.shipping_street) errors.push('Street / Area is required for physical delivery.');
+      if (!shipping.shipping_city) errors.push('City is required for physical delivery.');
+      if (!shipping.shipping_state) errors.push('State is required for physical delivery.');
+      if (!h.validateIndianPincode(shipping.shipping_pincode)) errors.push('Please enter a valid 6-digit PIN code (e.g., 411045).');
+      if (!shipping.shipping_country) errors.push('Country is required for physical delivery.');
     }
 
     if (isCf && !errors.length) {
@@ -177,10 +170,10 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
       }
       if (!errors.length) {
         try {
-          const orderNumber = db.transaction(() => {
+          const orderResult = db.transaction(() => {
             const freshItems = fetchCheckoutItems(user.id);
             if (!freshItems.length) throw new Error('Your cart is empty.');
-            let serverTotal = 0;
+            let serverItemsTotal = 0;
             let primaryAuthorId = null;
             for (const it of freshItems) {
               if (!primaryAuthorId) primaryAuthorId = it.author_id;
@@ -191,17 +184,19 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
               if (it.format_type !== 'physical') throw new Error('Cash on Delivery is valid for Physical Book-only orders.');
               const stock = Number(db.scalar('SELECT stock_quantity FROM inventory WHERE book_id = ?', [it.book_id]) || 0);
               if (stock < Number(it.quantity)) throw new Error(`Insufficient stock for "${it.title}". Available: ${stock}`);
-              serverTotal += Number(it.unit_price) * Number(it.quantity);
+              serverItemsTotal += Number(it.unit_price) * Number(it.quantity);
             }
+            const codDelivery = cfCfg.deliveryCharge > 0 ? cfCfg.deliveryCharge : 0;
+            const serverTotal = Math.round((serverItemsTotal + codDelivery) * 100) / 100;
 
             const d = new Date();
             const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
             const ordNum = `BN-${ymd}-${crypto.randomBytes(2).toString('hex').toUpperCase()}${Math.floor(10 + Math.random() * 89)}`;
 
             const ordIns = db.run(
-              `INSERT INTO orders (order_number, user_id, total_amount, payment_status, order_status, shipping_name, shipping_phone, shipping_address, shipping_city, shipping_state, shipping_pincode)
-               VALUES (?, ?, ?, 'pending', 'placed', ?, ?, ?, ?, ?, ?)`,
-              [ordNum, user.id, serverTotal, shipping.shipping_name, shipping.shipping_phone, shipping.shipping_address, shipping.shipping_city, shipping.shipping_state, shipping.shipping_pincode]
+              `INSERT INTO orders (order_number, user_id, total_amount, payment_status, order_status, shipping_name, shipping_phone, shipping_house, shipping_street, shipping_address, shipping_city, shipping_state, shipping_pincode, shipping_country)
+               VALUES (?, ?, ?, 'pending', 'placed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [ordNum, user.id, serverTotal, shipping.shipping_name, shipping.shipping_phone, shipping.shipping_house, shipping.shipping_street, combinedAddress, shipping.shipping_city, shipping.shipping_state, shipping.shipping_pincode, shipping.shipping_country]
             );
             const orderId = ordIns.lastInsertRowid;
 
@@ -221,15 +216,20 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
               [orderId, primaryAuthorId, user.id, ordNum, `COD-${ordNum}`, serverTotal, config.CURRENCY_CODE, h.nowSql(), JSON.stringify({ mode: 'cod' })]
             );
 
+            db.run('UPDATE users SET phone = ?, address = ?, city = ?, state = ?, pincode = ? WHERE id = ?', [
+              shipping.shipping_phone, combinedAddress, shipping.shipping_city, shipping.shipping_state, shipping.shipping_pincode, user.id,
+            ]);
+
             h.logPaymentAudit(payIns.lastInsertRowid, orderId, user.id, 'customer', 'cod_order_placed', `Cash on Delivery order placed for Order ${ordNum}`, req.ip);
             h.createBooknestNotification(user.id, orderId, null, 'order_accepted', 'Cash on Delivery Order Accepted', `Your Cash on Delivery order #${ordNum} has been accepted and queued with the author for courier dispatch.`);
-            h.notifyAuthorsForOrder(orderId, user.name, ordNum, 'Cash on Delivery');
+            h.notifyAuthorsForOrder(orderId, shipping.shipping_name || user.name, ordNum, 'Cash on Delivery');
             h.consumeAuthorFreeTrialOnOrder(orderId, ordNum);
             db.run('DELETE FROM cart WHERE user_id = ?', [user.id]);
-            return { ordNum, serverTotal };
+            return { orderId, ordNum, serverTotal };
           });
-          mw.setFlash(req, 'success', `Cash on Delivery order ${orderNumber.ordNum} placed! Pay ${h.formatPrice(orderNumber.serverTotal)} upon delivery.`);
-          return res.redirect('/customer/orders.php');
+          await emailService.sendOrderConfirmationEmail(orderResult.orderId, mw.getBaseAppUrl(req));
+          mw.setFlash(req, 'success', `Cash on Delivery order ${orderResult.ordNum} placed! Pay ${h.formatPrice(orderResult.serverTotal)} upon delivery.`);
+          return res.redirect(`/customer/order_confirmation.php?order_id=${orderResult.orderId}`);
         } catch (err) {
           errors.push(err.message);
         }
@@ -243,6 +243,8 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
     items,
     hasPhysical,
     hasEbook,
+    subtotalAmount,
+    deliveryCharge,
     totalAmount,
     authorPayees,
     errors,
@@ -252,6 +254,36 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
     cfEsCached,
     cfInactiveVendors,
     selectedMethod,
+  });
+});
+
+router.get(['/order_confirmation.php', '/order_confirmation'], (req, res) => {
+  const orderId = parseInt(req.query.order_id || '0', 10) || 0;
+  const order = orderId > 0
+    ? db.get(
+        `SELECT o.*, p.payment_method, p.status AS payment_tx_status
+         FROM orders o LEFT JOIN payments p ON p.order_id = o.id
+         WHERE o.id = ? AND o.user_id = ? LIMIT 1`,
+        [orderId, req.currentUser.id]
+      )
+    : null;
+  if (!order) {
+    mw.setFlash(req, 'warning', 'Order not found.');
+    return res.redirect('/customer/orders.php');
+  }
+  const items = db.all(
+    `SELECT oi.*, b.title, a.pen_name AS author_name
+     FROM order_items oi INNER JOIN books b ON b.id = oi.book_id INNER JOIN authors a ON a.id = b.author_id
+     WHERE oi.order_id = ?`,
+    [orderId]
+  );
+  const hasPhysical = items.some((it) => it.format_type === 'physical');
+  renderDash(req, res, 'customer/order_confirmation', {
+    pageTitle: `Order Confirmed #${order.order_number} - ${config.APP_NAME}`,
+    activeMenu: 'orders',
+    order,
+    items,
+    hasPhysical,
   });
 });
 
@@ -292,6 +324,9 @@ router.all(['/cashfree_pay.php', '/cashfree_pay'], async (req, res) => {
       await cashfree.verifyOrderPayment(merchantOrderId, user.id);
       cfOrder = db.get(sql, [merchantOrderId, user.id]);
     } catch (_) {}
+  }
+  if (cfOrder && cfOrder.bn_payment_status === 'paid') {
+    await emailService.sendOrderConfirmationEmail(cfOrder.bn_order_id, mw.getBaseAppUrl(req));
   }
 
   const items = db.all(

@@ -1,0 +1,79 @@
+<%- include('../partials/dashboard_sidebar') %>
+
+<%- include('../partials/checkout_progress', { currentStep: 5 }) %>
+
+<div class="bn-form-box mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div>
+            <span class="badge bg-success mb-2"><i class="bi bi-check-circle me-1"></i>Order Confirmed</span>
+            <h1 class="h4 fw-bold mb-1">Thank You! Order #<%= order.order_number %> Confirmed</h1>
+            <p class="small text-muted mb-0">
+                Placed on <%= formatDate(order.created_at, true) %> &bull;
+                Payment Status: <strong><%= order.payment_method === 'cod' ? 'Cash on Delivery (Pay upon delivery)' : statusLabel(order.payment_status) %></strong>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/customer/orders.php" class="btn btn-primary btn-sm"><i class="bi bi-bag-check me-1"></i>View My Orders</a>
+            <a href="/books.php" class="btn btn-outline-primary btn-sm">Continue Browsing</a>
+        </div>
+    </div>
+
+    <% if (order.confirmation_email_sent_at) { %>
+        <div class="alert alert-success small mb-3">
+            <i class="bi bi-envelope-check me-1"></i>
+            An order confirmation email has been queued/sent to <strong><%= user.email %></strong>.
+        </div>
+    <% } %>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <h2 class="h6 fw-semibold mb-2">Ordered Books</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Book</th><th>Format</th><th>Qty</th><th>Subtotal</th><th>Status</th></tr></thead>
+                    <tbody>
+                        <% items.forEach(function (it) { %>
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold"><%= it.title %></div>
+                                    <div class="small text-muted">by <%= it.author_name %></div>
+                                </td>
+                                <td><span class="bn-format-pill"><%= formatBadgeLabel(it.format_type) %></span></td>
+                                <td><%= Number(it.quantity) %></td>
+                                <td class="fw-semibold"><%= formatPrice(it.subtotal) %></td>
+                                <td>
+                                    <% if (it.format_type === 'ebook' && it.ebook_access === 'unlocked') { %>
+                                        <a href="/download_ebook.php?book_id=<%= Number(it.book_id) %>&order_id=<%= Number(order.id) %>" class="btn btn-success btn-sm">
+                                            <i class="bi bi-download me-1"></i>Download PDF
+                                        </a>
+                                    <% } else { %>
+                                        <span class="badge bg-info">Queued for Dispatch</span>
+                                    <% } %>
+                                </td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="p-3 rounded bg-subtle-blue border small">
+                <h2 class="h6 fw-semibold mb-2">Delivery &amp; Payment Summary</h2>
+                <div class="mb-2"><strong>Order Total:</strong> <span class="fs-6 fw-bold text-navy"><%= formatPrice(order.total_amount) %></span></div>
+                <% if (hasPhysical) { %>
+                    <div class="mb-1"><strong>Recipient:</strong> <%= order.shipping_name %> (<%= order.shipping_phone %>)</div>
+                    <div class="text-muted">
+                        <%= [order.shipping_house, order.shipping_street].filter(Boolean).join(', ') || order.shipping_address %><br>
+                        <%= order.shipping_city %>, <%= order.shipping_state %> - <%= order.shipping_pincode %><br>
+                        <%= order.shipping_country || 'India' %>
+                    </div>
+                <% } else { %>
+                    <div class="text-muted">Digital Delivery &mdash; unlocked in your <a href="/customer/ebooks.php">Purchased eBooks</a>.</div>
+                <% } %>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%- include('../partials/dashboard_footer') %>

@@ -59,6 +59,17 @@
                                 <label class="form-label small fw-semibold">Confirm Password *</label>
                                 <input type="password" name="confirm_password" class="form-control" minlength="6" required>
                             </div>
+                            <div class="col-12">
+                                <div class="form-check small">
+                                    <input type="checkbox" id="acceptAuthorAgreement" name="accept_author_agreement" value="1" class="form-check-input" required>
+                                    <label for="acceptAuthorAgreement" class="form-check-label text-muted">
+                                        I have read and agree to the
+                                        <a href="/policies.php#author-agreement" target="_blank">Author Agreement</a>,
+                                        <a href="/policies.php#terms" target="_blank">Terms &amp; Conditions</a>, and
+                                        <a href="/policies.php#copyright" target="_blank">Copyright Policy</a>.
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                         <div class="d-grid mt-4">
                             <button type="submit" class="btn btn-primary">Register as Author</button>

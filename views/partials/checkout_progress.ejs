@@ -1,0 +1,42 @@
+<%
+const activeIdx = Math.max(1, Math.min(5, Number(typeof currentStep !== 'undefined' ? currentStep : 1)));
+const steps = [
+  { num: 1, label: 'Shopping Cart', icon: 'bi-cart3', href: (currentUser && currentUser.role === 'customer') ? '/customer/cart.php' : '/cart.php' },
+  { num: 2, label: 'Customer Details', icon: 'bi-person' },
+  { num: 3, label: 'Delivery Address', icon: 'bi-geo-alt' },
+  { num: 4, label: 'Payment', icon: 'bi-credit-card' },
+  { num: 5, label: 'Order Confirmation', icon: 'bi-check2-circle' },
+];
+%>
+<nav aria-label="Checkout progress" class="bn-checkout-progress mb-4">
+    <div class="bn-progress-track">
+        <% steps.forEach(function (st, idx) {
+            const isDone = st.num < activeIdx;
+            const isActive = st.num === activeIdx;
+            const stateClass = isDone ? 'is-done' : (isActive ? 'is-active' : 'is-upcoming');
+        %>
+            <div class="bn-progress-step <%= stateClass %>" data-step-num="<%= st.num %>">
+                <% if (st.href && isDone && activeIdx < 5) { %>
+                    <a href="<%= st.href %>" class="bn-progress-link text-decoration-none">
+                        <span class="bn-progress-dot"><i class="bi bi-check-lg"></i></span>
+                        <span class="bn-progress-label"><%= st.label %></span>
+                    </a>
+                <% } else { %>
+                    <div class="bn-progress-link">
+                        <span class="bn-progress-dot">
+                            <% if (isDone) { %>
+                                <i class="bi bi-check-lg"></i>
+                            <% } else { %>
+                                <%= st.num %>
+                            <% } %>
+                        </span>
+                        <span class="bn-progress-label"><%= st.label %></span>
+                    </div>
+                <% } %>
+            </div>
+            <% if (idx < steps.length - 1) { %>
+                <div class="bn-progress-line <%= st.num < activeIdx ? 'is-done' : '' %>"></div>
+            <% } %>
+        <% }); %>
+    </div>
+</nav>

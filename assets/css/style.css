@@ -1765,3 +1765,99 @@ code {
 [data-bn-theme="dark"] .bn-ribbon-num {
   color: #FBBF24;
 }
+
+/* ==========================================================================
+   5-Step Checkout Progress Indicator
+   ========================================================================== */
+.bn-checkout-progress {
+  background-color: var(--bn-white);
+  border: 1px solid var(--bn-border);
+  border-radius: 12px;
+  padding: 0.9rem 1.15rem;
+  box-shadow: var(--bn-shadow);
+  overflow-x: auto;
+}
+
+.bn-progress-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 560px;
+  gap: 0.45rem;
+}
+
+.bn-progress-step {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bn-progress-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--bn-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.bn-progress-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1.5px solid var(--bn-border);
+  background-color: var(--bn-bg-subtle);
+  color: var(--bn-muted);
+  flex-shrink: 0;
+}
+
+.bn-progress-step.is-active .bn-progress-dot {
+  background-color: var(--bn-soft-blue);
+  border-color: var(--bn-soft-blue);
+  color: #FFFFFF;
+}
+
+.bn-progress-step.is-active .bn-progress-link {
+  color: var(--bn-navy);
+}
+
+.bn-progress-step.is-done .bn-progress-dot {
+  background-color: #166534;
+  border-color: #166534;
+  color: #FFFFFF;
+}
+
+.bn-progress-step.is-done .bn-progress-link {
+  color: #166534;
+}
+
+.bn-progress-line {
+  flex: 1;
+  height: 2px;
+  background-color: var(--bn-border);
+  min-width: 18px;
+}
+
+.bn-progress-line.is-done {
+  background-color: #166534;
+}
+
+[data-bn-theme="dark"] .bn-checkout-progress {
+  background-color: #162032;
+  border-color: #2A3A54;
+}
+
+[data-bn-theme="dark"] .bn-progress-dot {
+  background-color: #111A2B;
+  border-color: #2A3A54;
+  color: #9CB0C9;
+}
+
+[data-bn-theme="dark"] .bn-progress-step.is-active .bn-progress-link {
+  color: #F8FAFC;
+}

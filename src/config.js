@@ -53,6 +53,23 @@ module.exports = {
   CASHFREE_PRODUCTION_API_BASE: 'https://api.cashfree.com/pg',
   getBooknestUpiId: () => env('BOOKNEST_SUBSCRIPTION_UPI_ID', 'booknest.subscriptions@upi'),
   getBooknestAccountName: () => env('BOOKNEST_SUBSCRIPTION_ACCOUNT_NAME', 'BookNest Publications'),
+  getMailConfig() {
+    const host = env('SMTP_HOST', '');
+    const port = Number(env('SMTP_PORT', '587')) || 587;
+    const secure = env('SMTP_SECURE', String(port === 465)).toLowerCase() === 'true';
+    const user = env('SMTP_USER', '');
+    const pass = env('SMTP_PASS', '');
+    const from = env('SMTP_FROM', 'BookNest Publications <support@booknest.local>');
+    return {
+      host,
+      port,
+      secure,
+      user,
+      pass,
+      from,
+      isConfigured: host !== '' && user !== '' && pass !== '',
+    };
+  },
   getCashfreeConfig() {
     const cfEnv = env('CASHFREE_ENV', 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
     const appId = env('CASHFREE_APP_ID', '');

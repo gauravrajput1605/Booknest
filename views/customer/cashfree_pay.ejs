@@ -1,5 +1,7 @@
 <%- include('../partials/dashboard_sidebar') %>
 
+<%- include('../partials/checkout_progress', { currentStep: cfOrder.bn_payment_status === 'paid' ? 5 : 4 }) %>
+
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">

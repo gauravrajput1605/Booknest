@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const config = require('../config');
 const db = require('../db');
 const h = require('../helpers');
+const emailService = require('./emailService');
 
 let ipCache = { ip: null, ts: 0 };
 
@@ -350,8 +351,14 @@ async function createSplitOrder(user, shipping, baseAppUrl) {
   const applyEasySplit = esActive && allAuthorsActive;
 
   if (hasPhysical) {
-    for (const k of ['shipping_name', 'shipping_phone', 'shipping_address', 'shipping_city', 'shipping_state', 'shipping_pincode']) {
+    for (const k of ['shipping_name', 'shipping_phone', 'shipping_city', 'shipping_state', 'shipping_pincode']) {
       if (!String(shipping[k] || '').trim()) throw new Error('Please fill in all delivery address fields for physical books.');
+    }
+    if (!String(shipping.shipping_address || '').trim() && (!String(shipping.shipping_house || '').trim() || !String(shipping.shipping_street || '').trim())) {
+      throw new Error('Please enter House/Flat Number and Street address for physical delivery.');
+    }
+    if (!h.validateIndianPincode(shipping.shipping_pincode)) {
+      throw new Error('Please enter a valid 6-digit PIN code.');
     }
   }
 
@@ -415,20 +422,26 @@ async function createSplitOrder(user, shipping, baseAppUrl) {
     const items = fetchCartItems(user.id);
     if (!items.length) throw new Error('Your cart is empty.');
 
+    const combinedAddr = hasPhysical
+      ? (String(shipping.shipping_address || '').trim() || [shipping.shipping_house, shipping.shipping_street].filter(Boolean).join(', '))
+      : null;
     const ordIns = db.run(
       `INSERT INTO orders (order_number, user_id, total_amount, payment_status, order_status, is_demo,
-        shipping_name, shipping_phone, shipping_address, shipping_city, shipping_state, shipping_pincode)
-       VALUES (?, ?, ?, 'pending', 'placed', 0, ?, ?, ?, ?, ?, ?)`,
+        shipping_name, shipping_phone, shipping_house, shipping_street, shipping_address, shipping_city, shipping_state, shipping_pincode, shipping_country)
+       VALUES (?, ?, ?, 'pending', 'placed', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         merchantOrderId,
         user.id,
         orderAmount,
         hasPhysical ? shipping.shipping_name.trim() : user.name || null,
         hasPhysical ? shipping.shipping_phone.trim() : user.phone || null,
-        hasPhysical ? shipping.shipping_address.trim() : null,
+        hasPhysical ? String(shipping.shipping_house || '').trim() || null : null,
+        hasPhysical ? String(shipping.shipping_street || '').trim() || null : null,
+        combinedAddr,
         hasPhysical ? shipping.shipping_city.trim() : null,
         hasPhysical ? shipping.shipping_state.trim() : null,
         hasPhysical ? shipping.shipping_pincode.trim() : null,
+        hasPhysical ? String(shipping.shipping_country || 'India').trim() : 'India',
       ]
     );
     const orderId = ordIns.lastInsertRowid;
@@ -554,7 +567,7 @@ function applyVerifiedPaymentState(merchantOrderId, cfOrderData, cfPaymentsList,
       const custName = String(db.scalar('SELECT name FROM users WHERE id = ?', [customerId]) || 'Customer');
       h.notifyAuthorsForOrder(orderId, custName, merchantOrderId, 'Paid via Cashfree');
       h.consumeAuthorFreeTrialOnOrder(orderId, merchantOrderId);
-      return { status: 'PAID', message: 'Cashfree Sandbox payment verified! eBooks unlocked and vendor allocations confirmed.' };
+      return { status: 'PAID', orderId, message: 'Cashfree Sandbox payment verified! eBooks unlocked and vendor allocations confirmed.' };
     }
 
     if (['FAILED', 'CANCELLED', 'USER_DROPPED'].includes(cfPayStatus) || ['EXPIRED', 'TERMINATED'].includes(cfOrderStatus)) {
@@ -585,7 +598,11 @@ async function verifyOrderPayment(merchantOrderId, actorUserId = 0) {
     if (Array.isArray(payRes.data)) list = payRes.data;
     else if (payRes.data && payRes.data.cf_payment_id) list = [payRes.data];
   }
-  return applyVerifiedPaymentState(merchantOrderId, ordRes.data, list, actorUserId);
+  const state = applyVerifiedPaymentState(merchantOrderId, ordRes.data, list, actorUserId);
+  if (state && state.status === 'PAID' && state.orderId) {
+    try { await emailService.sendOrderConfirmationEmail(state.orderId); } catch (_) {}
+  }
+  return state;
 }
 
 function verifyWebhookSignature(timestamp, rawBody, signature) {
@@ -650,6 +667,9 @@ function handleWebhook(headers, rawBody) {
     } else {
       const r = applyVerifiedPaymentState(merchantOrderId, ordNode, payNode ? [payNode] : [], 0);
       note = `Order ${merchantOrderId} -> ${r.status}`;
+      if (r && r.status === 'PAID' && r.orderId) {
+        emailService.sendOrderConfirmationEmail(r.orderId).catch(() => {});
+      }
     }
   } else if (['VENDOR_SETTLEMENT_INITIATED', 'VENDOR_SETTLEMENT_SUCCESS', 'VENDOR_SETTLEMENT_FAILED'].includes(eventType)) {
     const vId = String(dataNode.vendor_id || dataNode.merchant_vendor_id || '');

@@ -1,11 +1,13 @@
 <%- include('../partials/dashboard_sidebar') %>
 
+<%- include('../partials/checkout_progress', { currentStep: 2 }) %>
+
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <h1 class="h4 fw-bold mb-0">Checkout</h1>
-        <p class="small text-muted mb-0">Choose Cashfree Payment Gateway or Cash on Delivery (Physical Books Only).</p>
+        <p class="small text-muted mb-0">Complete customer details, delivery address, and payment to place your order.</p>
     </div>
-    <a href="/customer/cart.php" class="btn btn-outline-primary btn-sm">Back to Cart</a>
+    <a href="/customer/cart.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to Cart</a>
 </div>
 
 <div class="alert alert-info small mb-4">
@@ -19,49 +21,78 @@
     </div>
 <% } %>
 
-<form method="POST" action="/customer/checkout.php">
+<form method="POST" action="/customer/checkout.php" id="bnCheckoutForm">
     <%- csrfField() %>
     <div class="row g-4">
         <div class="col-lg-7">
-            <% if (hasPhysical) { %>
-                <div class="bn-form-box mb-4">
-                    <h2 class="h6 fw-semibold mb-3">Delivery Address (Required for Physical Books)</h2>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Recipient Name *</label>
-                            <input type="text" name="shipping_name" class="form-control" value="<%= shipping.shipping_name %>" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Phone Number *</label>
-                            <input type="text" name="shipping_phone" class="form-control" value="<%= shipping.shipping_phone %>" required>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold">Full Street Address *</label>
-                            <input type="text" name="shipping_address" class="form-control" value="<%= shipping.shipping_address %>" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">City *</label>
-                            <input type="text" name="shipping_city" class="form-control" value="<%= shipping.shipping_city %>" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">State *</label>
-                            <input type="text" name="shipping_state" class="form-control" value="<%= shipping.shipping_state %>" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Pincode *</label>
-                            <input type="text" name="shipping_pincode" class="form-control" value="<%= shipping.shipping_pincode %>" required>
-                        </div>
+            <!-- Step 2: Customer Details -->
+            <div class="bn-form-box mb-4 bn-checkout-section" data-step="2">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-semibold mb-0"><span class="badge bg-primary me-2">Step 2</span>Customer Details</h2>
+                    <% if (user.email_verified_at) { %>
+                        <span class="badge bg-success"><i class="bi bi-patch-check me-1"></i>Email Verified</span>
+                    <% } else { %>
+                        <span class="badge bg-warning text-dark">Email Unverified</span>
+                    <% } %>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="chkFullName" class="form-label small fw-semibold">Full Name *</label>
+                        <input type="text" id="chkFullName" name="shipping_name" class="form-control" value="<%= shipping.shipping_name %>" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="chkPhone" class="form-label small fw-semibold">Mobile Number *</label>
+                        <input type="tel" id="chkPhone" name="shipping_phone" class="form-control" placeholder="10-digit mobile number" value="<%= shipping.shipping_phone %>" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Registered Email</label>
+                        <input type="email" class="form-control" value="<%= user.email %>" disabled>
                     </div>
                 </div>
-            <% } else { %>
-                <div class="bn-form-box mb-4">
-                    <h2 class="h6 fw-semibold mb-1">Digital Delivery (eBook Only)</h2>
-                    <p class="small text-muted mb-0">No shipping address is required. Pay using Cashfree Payment Gateway below to automatically unlock your eBooks.</p>
-                </div>
-            <% } %>
+            </div>
 
-            <div class="bn-form-box">
-                <h2 class="h6 fw-semibold mb-3">Payment Method</h2>
+            <!-- Step 3: Delivery Address -->
+            <div class="bn-form-box mb-4 bn-checkout-section" data-step="3">
+                <h2 class="h6 fw-semibold mb-3">
+                    <span class="badge bg-primary me-2">Step 3</span>
+                    <%= hasPhysical ? 'Delivery Address (Required for Physical Books)' : 'Delivery Details (eBook Digital Delivery)' %>
+                </h2>
+                <% if (hasPhysical) { %>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label for="chkHouse" class="form-label small fw-semibold">House / Flat Number *</label>
+                            <input type="text" id="chkHouse" name="shipping_house" class="form-control" placeholder="e.g., Flat 304, B-Wing" value="<%= shipping.shipping_house %>" required>
+                        </div>
+                        <div class="col-md-7">
+                            <label for="chkStreet" class="form-label small fw-semibold">Street / Area / Landmark *</label>
+                            <input type="text" id="chkStreet" name="shipping_street" class="form-control" placeholder="e.g., Rose Residency, Baner Road" value="<%= shipping.shipping_street %>" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="chkCity" class="form-label small fw-semibold">City *</label>
+                            <input type="text" id="chkCity" name="shipping_city" class="form-control" value="<%= shipping.shipping_city %>" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="chkState" class="form-label small fw-semibold">State *</label>
+                            <input type="text" id="chkState" name="shipping_state" class="form-control" value="<%= shipping.shipping_state %>" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="chkPincode" class="form-label small fw-semibold">PIN Code *</label>
+                            <input type="text" id="chkPincode" name="shipping_pincode" class="form-control" placeholder="6-digit PIN code (e.g. 411045)" pattern="[1-9][0-9]{5}" maxlength="6" inputmode="numeric" value="<%= shipping.shipping_pincode %>" required>
+                            <div class="form-text">Enter a valid 6-digit Indian PIN code.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="chkCountry" class="form-label small fw-semibold">Country *</label>
+                            <input type="text" id="chkCountry" name="shipping_country" class="form-control" value="<%= shipping.shipping_country || 'India' %>" required>
+                        </div>
+                    </div>
+                <% } else { %>
+                    <p class="small text-muted mb-0">No physical delivery address is required for eBook-only orders. Your PDF will unlock immediately after payment verification.</p>
+                <% } %>
+            </div>
+
+            <!-- Step 4: Payment -->
+            <div class="bn-form-box bn-checkout-section" data-step="4">
+                <h2 class="h6 fw-semibold mb-3"><span class="badge bg-primary me-2">Step 4</span>Payment Method</h2>
                 <div class="mb-3">
                     <label for="paymentMethodSelect" class="form-label small fw-semibold">Payment Method *</label>
                     <select id="paymentMethodSelect" name="payment_method" class="form-select" required>
@@ -105,7 +136,7 @@
         </div>
 
         <div class="col-lg-5">
-            <div class="bn-form-box">
+            <div class="bn-form-box position-sticky" style="top: 84px;">
                 <h2 class="h6 fw-semibold mb-3">Order Review</h2>
                 <% items.forEach(function (item) { %>
                     <div class="d-flex justify-content-between align-items-start small mb-2 pb-2 border-bottom">
@@ -117,8 +148,16 @@
                     </div>
                 <% }); %>
 
-                <div class="d-flex justify-content-between fw-bold fs-5 mt-3 mb-3">
-                    <span>Total Payable</span><span><%= formatPrice(totalAmount) %></span>
+                <div class="d-flex justify-content-between small mb-1 mt-2">
+                    <span class="text-muted">Items Subtotal</span><span><%= formatPrice(subtotalAmount) %></span>
+                </div>
+                <div class="d-flex justify-content-between small mb-2">
+                    <span class="text-muted">Delivery Charges</span>
+                    <span class="<%= deliveryCharge > 0 ? '' : 'text-success fw-semibold' %>"><%= deliveryCharge > 0 ? formatPrice(deliveryCharge) : 'Free' %></span>
+                </div>
+                <hr class="bn-divider">
+                <div class="d-flex justify-content-between fw-bold fs-5 mt-2 mb-3">
+                    <span>Final Total</span><span><%= formatPrice(totalAmount) %></span>
                 </div>
 
                 <button type="submit" id="checkoutSubmitBtn" class="btn btn-primary w-100 py-2" data-pay-amount="<%= formatPrice(totalAmount) %>">
@@ -128,5 +167,30 @@
         </div>
     </div>
 </form>
+
+<script>
+(function () {
+    var sections = document.querySelectorAll('.bn-checkout-section');
+    var steps = document.querySelectorAll('.bn-progress-step');
+    var lines = document.querySelectorAll('.bn-progress-line');
+    function setActiveStep(stepNum) {
+        steps.forEach(function (el) {
+            var n = parseInt(el.getAttribute('data-step-num') || '1', 10);
+            el.classList.remove('is-done', 'is-active', 'is-upcoming');
+            if (n < stepNum) el.classList.add('is-done');
+            else if (n === stepNum) el.classList.add('is-active');
+            else el.classList.add('is-upcoming');
+        });
+        lines.forEach(function (ln, idx) {
+            ln.classList.toggle('is-done', (idx + 1) < stepNum);
+        });
+    }
+    sections.forEach(function (sec) {
+        var stepNum = parseInt(sec.getAttribute('data-step') || '2', 10);
+        sec.addEventListener('focusin', function () { setActiveStep(stepNum); });
+        sec.addEventListener('click', function () { setActiveStep(stepNum); });
+    });
+})();
+</script>
 
 <%- include('../partials/dashboard_footer') %>

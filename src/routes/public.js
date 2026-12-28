@@ -7,6 +7,7 @@ const db = require('../db');
 const h = require('../helpers');
 const mw = require('../middleware');
 const cashfree = require('../services/cashfreeSandbox');
+const emailService = require('../services/emailService');
 
 const router = express.Router();
 
@@ -213,6 +214,25 @@ router.get(['/about.php', '/about'], (req, res) => {
   res.render('public/about', { pageTitle: `About Us - ${config.APP_NAME}` });
 });
 
+router.get(['/policies.php', '/policies'], (req, res) => {
+  const plans = db.all('SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY price ASC');
+  res.render('public/policies', {
+    pageTitle: `Legal Policies & Support - ${config.APP_NAME}`,
+    plans,
+    supportEmail: 'support@booknest.local',
+    lastUpdated: '28 Dec 2026',
+    baseAppUrl: mw.getBaseAppUrl(req),
+  });
+});
+
+router.get(['/terms.php', '/terms'], (_req, res) => res.redirect('/policies.php#terms'));
+router.get(['/privacy.php', '/privacy'], (_req, res) => res.redirect('/policies.php#privacy'));
+router.get(['/refund_policy.php', '/refund_policy'], (_req, res) => res.redirect('/policies.php#refund'));
+router.get(['/shipping_policy.php', '/shipping_policy'], (_req, res) => res.redirect('/policies.php#shipping'));
+router.get(['/author_agreement.php', '/author_agreement'], (_req, res) => res.redirect('/policies.php#author-agreement'));
+router.get(['/copyright.php', '/copyright'], (_req, res) => res.redirect('/policies.php#copyright'));
+router.get(['/faq.php', '/faq'], (_req, res) => res.redirect('/policies.php#faq'));
+
 router.all(['/contact.php', '/contact'], (req, res) => {
   const user = res.locals.currentUser;
   const old = {
@@ -271,6 +291,9 @@ router.all(['/login.php', '/login'], (req, res) => {
         req.session.user_name = user.name;
         req.session.user_email = user.email;
         req.session.user_role = user.role;
+        if (user.role === 'customer') {
+          h.mergeGuestCartIntoUser(req, Number(user.id));
+        }
         mw.setFlash(req, 'success', `Welcome back, ${user.name}!`);
         if (redirectTarget && redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')) {
           return res.redirect(redirectTarget);
@@ -289,12 +312,13 @@ router.get(['/logout.php', '/logout'], (req, res) => {
   });
 });
 
-router.all(['/register_customer.php', '/register_customer'], (req, res) => {
+router.all(['/register_customer.php', '/register_customer'], async (req, res) => {
   if (res.locals.currentUser) {
     return res.redirect(mw.dashboardUrlForRole(res.locals.currentUser.role));
   }
   const errors = [];
-  const old = { name: '', email: '', phone: '', address: '', city: '', state: '', pincode: '' };
+  const old = { name: '', email: '', phone: '' };
+  const redirectTarget = String(req.query.redirect || (req.body && req.body.redirect) || '').trim();
 
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
@@ -312,17 +336,160 @@ router.all(['/register_customer.php', '/register_customer'], (req, res) => {
         errors.push('An account with this email already exists.');
       } else {
         const hash = bcrypt.hashSync(password, 10);
-        db.run(
-          "INSERT INTO users (name, email, password_hash, role, phone, address, city, state, pincode, status) VALUES (?, ?, ?, 'customer', ?, ?, ?, ?, ?, 'active')",
-          [old.name, old.email, hash, old.phone || null, old.address || null, old.city || null, old.state || null, old.pincode || null]
+        const ins = db.run(
+          "INSERT INTO users (name, email, password_hash, role, phone, status, email_verified_at) VALUES (?, ?, ?, 'customer', ?, 'active', NULL)",
+          [old.name, old.email, hash, old.phone || null]
         );
-        mw.setFlash(req, 'success', 'Customer account created successfully. You can now log in.');
+        const newUserId = Number(ins.lastInsertRowid);
+        const rawVerifyToken = h.issueEmailVerificationToken(newUserId);
+        const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawVerifyToken)}`;
+        const mailRes = await emailService.sendVerificationEmail({ name: old.name, email: old.email }, verifyUrl);
+
+        req.session.user_id = newUserId;
+        req.session.user_name = old.name;
+        req.session.user_email = old.email;
+        req.session.user_role = 'customer';
+        h.mergeGuestCartIntoUser(req, newUserId);
+
+        if (mailRes && mailRes.smtpConfigured) {
+          mw.setFlash(req, 'success', 'Customer account created! A verification link has been sent to your email.');
+        } else {
+          mw.setFlash(req, 'success', `Customer account created! Email verification link (local preview): ${verifyUrl}`);
+        }
+        if (redirectTarget && redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')) {
+          return res.redirect(redirectTarget);
+        }
+        return res.redirect('/customer/dashboard.php');
+      }
+    }
+  }
+
+  res.render('public/register_customer', { pageTitle: `Customer Registration - ${config.APP_NAME}`, errors, old, redirectTarget });
+});
+
+router.get(['/verify_email.php', '/verify_email'], (req, res) => {
+  const token = String(req.query.token || '').trim();
+  if (!token) {
+    mw.setFlash(req, 'danger', 'Verification token is missing.');
+    return res.redirect(res.locals.currentUser ? mw.dashboardUrlForRole(res.locals.currentUser.role) : '/login.php');
+  }
+  const tokenHash = h.hashToken(token);
+  const user = db.get(
+    'SELECT id, name, email, role, email_verified_at, email_verification_expires_at FROM users WHERE email_verification_token_hash = ? LIMIT 1',
+    [tokenHash]
+  );
+  if (!user) {
+    mw.setFlash(req, 'danger', 'Invalid or already used email verification link.');
+    return res.redirect(res.locals.currentUser ? mw.dashboardUrlForRole(res.locals.currentUser.role) : '/login.php');
+  }
+  if (!user.email_verification_expires_at || user.email_verification_expires_at <= h.nowSql()) {
+    mw.setFlash(req, 'danger', 'This email verification link has expired. Please request a new verification email.');
+    return res.redirect(res.locals.currentUser ? mw.dashboardUrlForRole(res.locals.currentUser.role) : '/login.php');
+  }
+  db.run(
+    'UPDATE users SET email_verified_at = ?, email_verification_token_hash = NULL, email_verification_expires_at = NULL WHERE id = ?',
+    [h.nowSql(), user.id]
+  );
+  mw.setFlash(req, 'success', `Your email (${user.email}) is now verified!`);
+  return res.redirect(res.locals.currentUser ? mw.dashboardUrlForRole(res.locals.currentUser.role) : '/login.php');
+});
+
+router.post(['/resend_verification.php', '/resend_verification'], async (req, res) => {
+  if (!mw.verifyCsrf(req, res)) return;
+  const user = mw.requireLogin(req, res);
+  if (!user) return;
+  if (user.email_verified_at) {
+    mw.setFlash(req, 'info', 'Your email address is already verified.');
+    return res.redirect(mw.dashboardUrlForRole(user.role));
+  }
+  const rawToken = h.issueEmailVerificationToken(user.id);
+  const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawToken)}`;
+  const mailRes = await emailService.sendVerificationEmail(user, verifyUrl);
+  if (mailRes && mailRes.smtpConfigured) {
+    mw.setFlash(req, 'success', `A fresh verification link has been sent to ${user.email}.`);
+  } else {
+    mw.setFlash(req, 'success', `Verification email generated (local preview): ${verifyUrl}`);
+  }
+  const back = req.get('Referer') || mw.dashboardUrlForRole(user.role);
+  return res.redirect(back);
+});
+
+router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
+  if (res.locals.currentUser) {
+    return res.redirect(mw.dashboardUrlForRole(res.locals.currentUser.role));
+  }
+  let email = '';
+  let error = '';
+  let infoMessage = '';
+  let devResetUrl = '';
+
+  if (req.method === 'POST') {
+    if (!mw.verifyCsrf(req, res)) return;
+    email = String(req.body.email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      error = 'Please enter a valid registered email address.';
+    } else {
+      const user = db.get("SELECT id, name, email, status FROM users WHERE email = ? AND status = 'active' LIMIT 1", [email]);
+      infoMessage = 'If an active account exists for that email address, a secure password reset link (valid for 30 minutes) has been sent.';
+      if (user) {
+        const rawToken = h.issuePasswordResetToken(user.id);
+        const resetUrl = `${mw.getBaseAppUrl(req)}/reset_password.php?token=${encodeURIComponent(rawToken)}`;
+        const mailRes = await emailService.sendPasswordResetEmail(user, resetUrl);
+        if (!mailRes.smtpConfigured) {
+          devResetUrl = resetUrl;
+        }
+      }
+    }
+  }
+
+  res.render('public/forgot_password', {
+    pageTitle: `Forgot Password - ${config.APP_NAME}`,
+    email,
+    error,
+    infoMessage,
+    devResetUrl,
+  });
+});
+
+router.all(['/reset_password.php', '/reset_password'], (req, res) => {
+  if (res.locals.currentUser) {
+    return res.redirect(mw.dashboardUrlForRole(res.locals.currentUser.role));
+  }
+  const token = String(req.query.token || (req.body && req.body.token) || '').trim();
+  const tokenHash = token ? h.hashToken(token) : '';
+  const user = tokenHash
+    ? db.get('SELECT id, email, reset_token_expires_at FROM users WHERE reset_token_hash = ? LIMIT 1', [tokenHash])
+    : null;
+  const tokenValid = !!(user && user.reset_token_expires_at && user.reset_token_expires_at > h.nowSql());
+  let error = tokenValid ? '' : 'This password reset link is invalid or has expired. Please request a new one.';
+
+  if (req.method === 'POST') {
+    if (!mw.verifyCsrf(req, res)) return;
+    if (!tokenValid) {
+      error = 'This password reset link is invalid or has expired. Please request a new one.';
+    } else {
+      const password = String(req.body.password || '');
+      const confirm = String(req.body.confirm_password || '');
+      if (password.length < 6) error = 'Password must be at least 6 characters long.';
+      else if (password !== confirm) error = 'Passwords do not match.';
+      else {
+        const hash = bcrypt.hashSync(password, 10);
+        db.run(
+          'UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_token_expires_at = NULL WHERE id = ?',
+          [hash, user.id]
+        );
+        mw.setFlash(req, 'success', 'Your password has been updated securely. Please log in with your new password.');
         return res.redirect('/login.php');
       }
     }
   }
 
-  res.render('public/register_customer', { pageTitle: `Customer Registration - ${config.APP_NAME}`, errors, old });
+  res.render('public/reset_password', {
+    pageTitle: `Reset Password - ${config.APP_NAME}`,
+    token,
+    tokenValid,
+    error,
+  });
 });
 
 router.all(['/register_author.php', '/register_author'], async (req, res) => {
@@ -337,12 +504,14 @@ router.all(['/register_author.php', '/register_author'], async (req, res) => {
     for (const k of Object.keys(old)) old[k] = String(req.body[k] || '').trim();
     const password = String(req.body.password || '');
     const confirm = String(req.body.confirm_password || '');
+    const acceptAuthorAgreement = req.body.accept_author_agreement !== undefined;
 
     if (!old.name) errors.push('Full name is required.');
     if (!old.pen_name) old.pen_name = old.name;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(old.email)) errors.push('Please enter a valid email address.');
     if (password.length < 6) errors.push('Password must be at least 6 characters long.');
     if (password !== confirm) errors.push('Passwords do not match.');
+    if (!acceptAuthorAgreement) errors.push('Please read and accept the Author Agreement, Terms & Conditions, and Copyright Policy.');
 
     if (!errors.length) {
       if (db.get('SELECT id FROM users WHERE email = ? LIMIT 1', [old.email])) {
@@ -379,19 +548,38 @@ router.all(['/register_author.php', '/register_author'], async (req, res) => {
   res.render('public/register_author', { pageTitle: `Author Registration - ${config.APP_NAME}`, errors, old });
 });
 
+router.get(['/cart.php', '/cart'], (req, res) => {
+  const user = res.locals.currentUser;
+  if (user && user.role !== 'customer') {
+    mw.setFlash(req, 'info', 'Cart is available for Customer or Guest browsing.');
+    return res.redirect(mw.dashboardUrlForRole(user.role));
+  }
+  const cartSummary = h.fetchCartViewItems(req, user);
+  res.render('public/cart', {
+    pageTitle: `Shopping Cart - ${config.APP_NAME}`,
+    isCustomerPanel: false,
+    ...cartSummary,
+  });
+});
+
 router.get(['/cart_action.php', '/cart_action'], (req, res) => {
   if (req.query.action === 'count') {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const u = res.locals.currentUser;
-    const count = u && u.role === 'customer' ? h.getCartCount(u.id) : 0;
+    const count = h.getCartCountForRequest(req, res.locals.currentUser);
     return res.json({ count });
   }
-  return res.redirect('/books.php');
+  return res.redirect('/cart.php');
 });
 
-router.post(['/cart_action.php', '/cart_action'], mw.requireRole('customer'), (req, res) => {
+router.post(['/cart_action.php', '/cart_action'], (req, res) => {
   if (!mw.verifyCsrf(req, res)) return;
-  const user = req.currentUser;
+  const user = res.locals.currentUser;
+  if (user && user.role !== 'customer') {
+    mw.setFlash(req, 'warning', 'Please log in with a Customer account or browse as a guest to add books to cart.');
+    return res.redirect(req.get('Referer') || '/books.php');
+  }
+  const isLoggedCustomer = !!(user && user.role === 'customer');
+  const cartRedirect = isLoggedCustomer ? '/customer/cart.php' : '/cart.php';
   const action = String(req.body.action || '').trim();
 
   if (action === 'add') {
@@ -427,25 +615,32 @@ router.post(['/cart_action.php', '/cart_action'], mw.requireRole('customer'), (r
         mw.setFlash(req, 'danger', 'The physical edition is out of stock. You can still buy the eBook edition.');
         return res.redirect(`/book_details.php?id=${bookId}`);
       }
-      const existingPhysQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [user.id, bookId]) || 0);
-      qty = existingPhysQty + qty;
-      if (qty > Number(bookInfo.stock_quantity)) {
-        qty = Number(bookInfo.stock_quantity);
-        mw.setFlash(req, 'warning', `Physical copy quantity adjusted to maximum available stock (${qty}).`);
+      if (isLoggedCustomer) {
+        const existingPhysQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [user.id, bookId]) || 0);
+        qty = existingPhysQty + qty;
+        if (qty > Number(bookInfo.stock_quantity)) {
+          qty = Number(bookInfo.stock_quantity);
+          mw.setFlash(req, 'warning', `Physical copy quantity adjusted to maximum available stock (${qty}).`);
+        }
+        db.transaction(() => {
+          db.run(
+            "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
+            [user.id, bookId]
+          );
+          db.run(
+            "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
+            [user.id, bookId, qty]
+          );
+        });
+      } else {
+        h.addToGuestCart(req, bookId, 'ebook', 1, 1);
+        const gRes = h.addToGuestCart(req, bookId, 'physical', qty, Number(bookInfo.stock_quantity));
+        if (gRes.adjusted) mw.setFlash(req, 'warning', `Physical copy quantity adjusted to maximum available stock (${gRes.qty}).`);
       }
-      db.transaction(() => {
-        db.run(
-          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
-          [user.id, bookId]
-        );
-        db.run(
-          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
-          [user.id, bookId, qty]
-        );
-      });
       mw.setFlash(req, 'success', `"${bookInfo.title}" (eBook + Physical Book) added to your cart.`);
-      return res.redirect('/customer/cart.php');
+      return res.redirect(cartRedirect);
     }
+
     const book = db.get(
       `SELECT b.id, b.author_id, b.title, bp.price, COALESCE(inv.stock_quantity, 0) AS stock_quantity
        FROM books b
@@ -464,61 +659,113 @@ router.post(['/cart_action.php', '/cart_action'], mw.requireRole('customer'), (r
       return res.redirect(`/book_details.php?id=${bookId}`);
     }
     if (format === 'ebook') {
-      db.run(
-        "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
-        [user.id, bookId]
-      );
+      if (isLoggedCustomer) {
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
+          [user.id, bookId]
+        );
+      } else {
+        h.addToGuestCart(req, bookId, 'ebook', 1, 1);
+      }
     } else {
       if (Number(book.stock_quantity) <= 0) {
         mw.setFlash(req, 'danger', 'Sorry, the physical edition of this book is currently out of stock.');
         return res.redirect(`/book_details.php?id=${bookId}`);
       }
-      const existingQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [user.id, bookId]) || 0);
-      qty = existingQty + qty;
-      if (qty > Number(book.stock_quantity)) {
-        qty = Number(book.stock_quantity);
-        mw.setFlash(req, 'warning', `Cart quantity adjusted to maximum available stock (${qty}).`);
+      if (isLoggedCustomer) {
+        const existingQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [user.id, bookId]) || 0);
+        qty = existingQty + qty;
+        if (qty > Number(book.stock_quantity)) {
+          qty = Number(book.stock_quantity);
+          mw.setFlash(req, 'warning', `Cart quantity adjusted to maximum available stock (${qty}).`);
+        }
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
+          [user.id, bookId, qty]
+        );
+      } else {
+        const gRes = h.addToGuestCart(req, bookId, 'physical', qty, Number(book.stock_quantity));
+        if (gRes.adjusted) mw.setFlash(req, 'warning', `Cart quantity adjusted to maximum available stock (${gRes.qty}).`);
       }
-      db.run(
-        "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
-        [user.id, bookId, qty]
-      );
     }
     mw.setFlash(req, 'success', `"${book.title}" (${h.formatBadgeLabel(format)}) added to your cart.`);
-    return res.redirect('/customer/cart.php');
+    return res.redirect(cartRedirect);
   }
 
-  if (action === 'update') {
+  if (['update', 'inc', 'dec'].includes(action)) {
     const cartId = parseInt(req.body.cart_id || '0', 10) || 0;
-    let qty = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
-    const item = db.get(
-      `SELECT c.id, c.format_type, COALESCE(inv.stock_quantity, 0) AS stock_quantity
-       FROM cart c LEFT JOIN inventory inv ON inv.book_id = c.book_id
-       WHERE c.id = ? AND c.user_id = ? LIMIT 1`,
-      [cartId, user.id]
-    );
-    if (!item) {
-      mw.setFlash(req, 'danger', 'Cart item not found.');
-      return res.redirect('/customer/cart.php');
-    }
-    if (item.format_type === 'ebook') qty = 1;
-    else if (qty > Number(item.stock_quantity)) {
-      qty = Math.max(1, Number(item.stock_quantity));
-      mw.setFlash(req, 'warning', `Quantity capped to available stock (${qty}).`);
+    const bookId = parseInt(req.body.book_id || '0', 10) || 0;
+    const fmt = String(req.body.format_type || '').trim();
+
+    if (isLoggedCustomer) {
+      const item = cartId > 0
+        ? db.get(
+            `SELECT c.id, c.format_type, c.quantity, COALESCE(inv.stock_quantity, 0) AS stock_quantity
+             FROM cart c LEFT JOIN inventory inv ON inv.book_id = c.book_id
+             WHERE c.id = ? AND c.user_id = ? LIMIT 1`,
+            [cartId, user.id]
+          )
+        : db.get(
+            `SELECT c.id, c.format_type, c.quantity, COALESCE(inv.stock_quantity, 0) AS stock_quantity
+             FROM cart c LEFT JOIN inventory inv ON inv.book_id = c.book_id
+             WHERE c.book_id = ? AND c.format_type = ? AND c.user_id = ? LIMIT 1`,
+            [bookId, fmt, user.id]
+          );
+      if (!item) {
+        mw.setFlash(req, 'danger', 'Cart item not found.');
+        return res.redirect(cartRedirect);
+      }
+      let nextQty = Number(item.quantity || 1);
+      if (action === 'inc') nextQty += 1;
+      else if (action === 'dec') nextQty -= 1;
+      else nextQty = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
+
+      if (item.format_type === 'ebook') nextQty = 1;
+      if (nextQty <= 0) {
+        db.run('DELETE FROM cart WHERE id = ? AND user_id = ?', [item.id, user.id]);
+        mw.setFlash(req, 'info', 'Item removed from cart.');
+      } else {
+        if (item.format_type === 'physical' && nextQty > Number(item.stock_quantity)) {
+          nextQty = Math.max(1, Number(item.stock_quantity));
+          mw.setFlash(req, 'warning', `Quantity capped to available stock (${nextQty}).`);
+        } else {
+          mw.setFlash(req, 'success', 'Cart updated.');
+        }
+        db.run('UPDATE cart SET quantity = ? WHERE id = ? AND user_id = ?', [nextQty, item.id, user.id]);
+      }
     } else {
-      mw.setFlash(req, 'success', 'Cart updated.');
+      const gItem = h.getGuestCart(req).find((it) => Number(it.book_id) === bookId && it.format_type === fmt);
+      if (!gItem) {
+        mw.setFlash(req, 'danger', 'Cart item not found.');
+        return res.redirect(cartRedirect);
+      }
+      const stock = Number(db.scalar('SELECT stock_quantity FROM inventory WHERE book_id = ?', [bookId]) || 0);
+      let nextQty = Number(gItem.quantity || 1);
+      if (action === 'inc') nextQty += 1;
+      else if (action === 'dec') nextQty -= 1;
+      else nextQty = Math.max(1, parseInt(req.body.quantity || '1', 10) || 1);
+      const r = h.setGuestCartQty(req, bookId, fmt, nextQty, stock);
+      if (r.removed) mw.setFlash(req, 'info', 'Item removed from cart.');
+      else if (r.adjusted) mw.setFlash(req, 'warning', `Quantity capped to available stock (${r.qty}).`);
+      else mw.setFlash(req, 'success', 'Cart updated.');
     }
-    db.run('UPDATE cart SET quantity = ? WHERE id = ? AND user_id = ?', [qty, cartId, user.id]);
-    return res.redirect('/customer/cart.php');
+    return res.redirect(cartRedirect);
   }
 
   if (action === 'remove') {
     const cartId = parseInt(req.body.cart_id || '0', 10) || 0;
-    db.run('DELETE FROM cart WHERE id = ? AND user_id = ?', [cartId, user.id]);
+    const bookId = parseInt(req.body.book_id || '0', 10) || 0;
+    const fmt = String(req.body.format_type || '').trim();
+    if (isLoggedCustomer) {
+      if (cartId > 0) db.run('DELETE FROM cart WHERE id = ? AND user_id = ?', [cartId, user.id]);
+      else if (bookId > 0 && fmt) db.run('DELETE FROM cart WHERE book_id = ? AND format_type = ? AND user_id = ?', [bookId, fmt, user.id]);
+    } else {
+      h.removeFromGuestCart(req, bookId, fmt);
+    }
     mw.setFlash(req, 'info', 'Item removed from cart.');
   }
 
-  res.redirect('/customer/cart.php');
+  return res.redirect(cartRedirect);
 });
 
 router.get(['/download_ebook.php', '/download_ebook'], (req, res) => {

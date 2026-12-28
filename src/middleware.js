@@ -53,7 +53,7 @@ function getCurrentUser(req) {
   if (!req.session || !req.session.user_id) return null;
   if (req._cachedUser) return req._cachedUser;
   const user = db.get(
-    'SELECT id, name, email, role, phone, address, city, state, pincode, status, created_at FROM users WHERE id = ? LIMIT 1',
+    'SELECT id, name, email, role, phone, address, city, state, pincode, status, email_verified_at, created_at FROM users WHERE id = ? LIMIT 1',
     [req.session.user_id]
   );
   if (!user || user.status !== 'active') {
@@ -152,7 +152,7 @@ function attachGlobals(req, res, next) {
   res.locals.formatBadgeLabel = h.formatBadgeLabel;
   res.locals.dashboardUrlForRole = dashboardUrlForRole;
   res.locals.currentUser = currentUser;
-  res.locals.cartCount = currentUser && currentUser.role === 'customer' ? h.getCartCount(currentUser.id) : 0;
+  res.locals.cartCount = h.getCartCountForRequest(req, currentUser);
   res.locals.csrfToken = csrfToken;
   res.locals.csrfField = () => `<input type="hidden" name="csrf_token" value="${csrfToken}">`;
   res.locals.consumeFlashes = () => consumeFlashes(req);

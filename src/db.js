@@ -83,6 +83,35 @@ async function initDb() {
         dbInstance.run('UPDATE authors SET trial_status = \'completed\' WHERE id IN (SELECT DISTINCT author_id FROM author_subscriptions)');
         migrated = true;
       }
+      const userCols = all('PRAGMA table_info(users)').map((c) => c.name);
+      if (!userCols.includes('email_verified_at')) {
+        dbInstance.run('ALTER TABLE users ADD COLUMN email_verified_at TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE users ADD COLUMN email_verification_token_hash TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE users ADD COLUMN email_verification_expires_at TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE users ADD COLUMN reset_token_hash TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE users ADD COLUMN reset_token_expires_at TEXT DEFAULT NULL;');
+        dbInstance.run("UPDATE users SET email_verified_at = datetime('now', 'localtime') WHERE email LIKE '%@booknest.local'");
+        migrated = true;
+      }
+      const orderCols = all('PRAGMA table_info(orders)').map((c) => c.name);
+      if (!orderCols.includes('shipping_country')) {
+        dbInstance.run('ALTER TABLE orders ADD COLUMN shipping_house TEXT DEFAULT NULL;');
+        dbInstance.run('ALTER TABLE orders ADD COLUMN shipping_street TEXT DEFAULT NULL;');
+        dbInstance.run("ALTER TABLE orders ADD COLUMN shipping_country TEXT DEFAULT 'India';");
+        dbInstance.run('ALTER TABLE orders ADD COLUMN confirmation_email_sent_at TEXT DEFAULT NULL;');
+        migrated = true;
+      }
+      dbInstance.run(`CREATE TABLE IF NOT EXISTS email_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recipient_email TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        email_type TEXT NOT NULL,
+        order_number TEXT DEFAULT NULL,
+        status TEXT NOT NULL DEFAULT 'logged',
+        error_message TEXT DEFAULT NULL,
+        preview_note TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );`);
       if (seedDemoPasswordsIfNeeded() || migrated) {
         persistToDisk();
       }

@@ -1,0 +1,259 @@
+<%- include('../partials/navbar') %>
+
+<section class="bg-baby-blue border-bottom py-4">
+    <div class="container">
+        <span class="bn-format-pill mb-2"><i class="bi bi-shield-check me-1"></i>Official Platform Documentation</span>
+        <h1 class="h3 fw-bold mb-1">BookNest Publications &ndash; Legal Policies &amp; Support</h1>
+        <p class="text-muted small mb-0">Last Updated: <strong><%= lastUpdated %></strong> &bull; Support: <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+    </div>
+</section>
+
+<section class="bn-section">
+    <div class="container">
+        <div class="row g-4 align-items-start">
+            <aside class="col-lg-3">
+                <div class="bn-form-box p-3 position-sticky" style="top: 84px;">
+                    <h2 class="h6 fw-bold mb-3">Quick Navigation</h2>
+                    <nav class="nav flex-column gap-1 small">
+                        <a class="nav-link py-1 px-2 rounded" href="#terms">1. Terms &amp; Conditions</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#privacy">2. Privacy Policy</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#refund">3. Refund &amp; Cancellation</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#shipping">4. Shipping &amp; Delivery</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#author-agreement">5. Author Agreement</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#subscription-pricing">6. Subscription &amp; Pricing</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#copyright">7. Copyright &amp; Content</a>
+                        <a class="nav-link py-1 px-2 rounded" href="#faq">8. Customer Support &amp; FAQ</a>
+                    </nav>
+                    <hr class="my-3 bn-divider">
+                    <a href="/contact.php" class="btn btn-outline-primary btn-sm w-100">
+                        <i class="bi bi-envelope me-1"></i>Contact Support
+                    </a>
+                </div>
+            </aside>
+
+            <div class="col-lg-9 d-flex flex-column gap-4">
+                <article id="terms" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">1. Terms and Conditions</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">Welcome to <strong>BookNest Publications</strong>. By using our website, you agree to these Terms and Conditions.</p>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">BookNest is an online marketplace where independent authors sell physical books and eBooks.</li>
+                        <li class="mb-1">Users must provide correct registration, contact, and delivery information.</li>
+                        <li class="mb-1">Authors are responsible for their book details, pricing, payment arrangements, order management, and delivery.</li>
+                        <li class="mb-1">Authors must upload only books they own or have permission to sell.</li>
+                        <li class="mb-1">Customers must provide accurate order details and make genuine payments.</li>
+                        <li class="mb-1">Fraudulent orders, fake payment proofs, pirated content, and misuse of accounts are prohibited.</li>
+                        <li class="mb-1">Authors must maintain an active subscription after their one successful free-trial order.</li>
+                        <li class="mb-1">BookNest may suspend accounts involved in illegal or fraudulent activities.</li>
+                        <li class="mb-1">BookNest may update these terms when necessary.</li>
+                        <li class="mb-0">Use of the platform remains subject to applicable Indian laws.</li>
+                    </ul>
+                    <p class="small mb-0"><strong>For assistance:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+                </article>
+
+                <article id="privacy" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">2. Privacy Policy</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">BookNest Publications respects your privacy and takes reasonable steps to protect your information.</p>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Information We Collect</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Name, email, and phone number.</li>
+                        <li class="mb-1">Login and account information.</li>
+                        <li class="mb-1">Delivery addresses and order details.</li>
+                        <li class="mb-1">Payment references and submitted payment proofs, where applicable.</li>
+                        <li class="mb-0">Author profiles and uploaded book information.</li>
+                    </ul>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">How We Use Information</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">To manage user accounts and orders.</li>
+                        <li class="mb-1">To connect customers with authors.</li>
+                        <li class="mb-1">To support payment verification and delivery.</li>
+                        <li class="mb-1">To manage subscriptions and customer support.</li>
+                        <li class="mb-0">To improve website security and performance.</li>
+                    </ul>
+
+                    <p class="small text-muted mb-2">We may share relevant information with authors, delivery providers, and payment providers when required to fulfil services. We do not sell personal information to third parties.</p>
+                    <p class="small text-muted mb-2">Users may request access, correction, or deletion of eligible personal information, subject to applicable legal requirements.</p>
+                    <p class="small mb-0"><strong>For privacy questions:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+                </article>
+
+                <article id="refund" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">3. Refund and Cancellation Policy</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">BookNest aims to provide a fair refund process for all customers.</p>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Physical Books</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Cancellation may be requested before order confirmation.</li>
+                        <li class="mb-1">After confirmation, cancellation depends on the author's approval and dispatch status.</li>
+                        <li class="mb-1">Ordinary cancellation is generally unavailable after dispatch.</li>
+                        <li class="mb-1">Damaged, incorrect, or missing products may qualify for replacement or refund after verification.</li>
+                        <li class="mb-0">Customers should report delivery problems within 48 hours with suitable evidence.</li>
+                    </ul>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">eBooks</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">eBooks are generally non-refundable after successful access or download.</li>
+                        <li class="mb-0">Failed access, corrupted files, incorrect eBooks, and duplicate payments may qualify for assistance, replacement, or refund.</li>
+                    </ul>
+
+                    <p class="small text-muted mb-2"><strong>Payment Issues:</strong> Customers can report duplicate payments or payments deducted without order confirmation by providing transaction details or UTR.</p>
+                    <p class="small text-muted mb-2"><strong>Subscriptions:</strong> Subscription fees are generally non-refundable after activation, except for duplicate payments, failed activation, billing errors, or refunds required by law.</p>
+                    <p class="small text-muted mb-2">Refunds are handled by the author or payment recipient responsible for the transaction. Approved refunds should normally be processed within 5&ndash;7 business days, subject to bank or payment-provider timelines.</p>
+                    <p class="small text-muted mb-2">Nothing in this policy removes rights available under applicable Indian law.</p>
+                    <p class="small mb-0"><strong>For refund requests:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+                </article>
+
+                <article id="shipping" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">4. Shipping and Delivery Policy</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">BookNest provides a marketplace where independent authors manage physical book delivery.</p>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Authors are responsible for packing and dispatching physical books.</li>
+                        <li class="mb-1">Delivery charges must be communicated before order confirmation.</li>
+                        <li class="mb-1">Authors should update the order status after dispatch.</li>
+                        <li class="mb-1">Authors should provide courier names and tracking details when available.</li>
+                        <li class="mb-1">Customers can track orders using the information provided by the author.</li>
+                        <li class="mb-1">Delivery times depend on the courier, destination, and dispatch process.</li>
+                        <li class="mb-1">Customers must provide accurate delivery addresses.</li>
+                        <li class="mb-1">Delayed, damaged, or missing orders should be reported to the author or BookNest support.</li>
+                        <li class="mb-0">eBooks are delivered digitally after the required payment verification process.</li>
+                    </ul>
+                    <p class="small mb-0"><strong>For delivery assistance:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+                </article>
+
+                <article id="author-agreement" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">5. Author Agreement</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">By registering as an author on BookNest Publications, you agree to the following:</p>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">You must provide accurate account and book information.</li>
+                        <li class="mb-1">You must own or have legal permission to sell uploaded books.</li>
+                        <li class="mb-1">You retain ownership and copyright of your original content.</li>
+                        <li class="mb-1">You grant BookNest limited permission to display and promote your book listings.</li>
+                        <li class="mb-1">You are responsible for book pricing, order management, payment arrangements, and customer communication.</li>
+                        <li class="mb-1">You are responsible for packing, shipping, and providing tracking details for physical books.</li>
+                        <li class="mb-1">You must upload genuine content and must not distribute pirated or unauthorised books.</li>
+                        <li class="mb-1">You must protect customer information and use it only for legitimate order fulfilment.</li>
+                        <li class="mb-1">Every eligible new author receives one successful order as a free trial.</li>
+                        <li class="mb-1">After the first successful order, an active subscription is required to continue selling.</li>
+                        <li class="mb-1">BookNest follows a subscription model and does not charge a percentage commission on individual book sales under the current model.</li>
+                        <li class="mb-0">BookNest may suspend accounts that violate this agreement.</li>
+                    </ul>
+                    <p class="small text-muted mb-0">By accepting this agreement, you confirm that you understand and agree to these conditions.</p>
+                </article>
+
+                <article id="subscription-pricing" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">6. Subscription and Pricing</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">BookNest offers subscription plans for authors to publish and sell books through the marketplace.</p>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Free Trial</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Every eligible new author receives one successful order as a free trial.</li>
+                        <li class="mb-1">The trial ends immediately after that first successful order.</li>
+                        <li class="mb-0">An active subscription is required to continue selling.</li>
+                    </ul>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Subscription Plans</h3>
+                    <div class="row g-2 mb-3">
+                        <% plans.forEach(function (pl) { %>
+                            <div class="col-sm-4">
+                                <div class="p-3 rounded bg-subtle-blue border h-100">
+                                    <div class="small text-muted"><%= pl.name %> (<%= Number(pl.duration_days) %> days)</div>
+                                    <div class="fs-5 fw-bold text-navy"><%= formatPrice(pl.price) %></div>
+                                </div>
+                            </div>
+                        <% }); %>
+                    </div>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Subscription Benefits</h3>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Author dashboard.</li>
+                        <li class="mb-1">Book publishing and management.</li>
+                        <li class="mb-1">Physical book and eBook listings.</li>
+                        <li class="mb-1">Order management.</li>
+                        <li class="mb-1">Sales information.</li>
+                        <li class="mb-0">Access to available author features.</li>
+                    </ul>
+
+                    <h3 class="h6 fw-semibold mt-3 mb-2">Important Conditions</h3>
+                    <ul class="small text-muted ps-3 mb-0">
+                        <li class="mb-1">Subscription fees are separate from individual book sales.</li>
+                        <li class="mb-1">BookNest does not charge sales commission under the current subscription model.</li>
+                        <li class="mb-1">Authors manage their own sales revenue and payment arrangements.</li>
+                        <li class="mb-1">Expired subscriptions may restrict paid selling features.</li>
+                        <li class="mb-1">Cancelling renewal does not automatically refund an active subscription.</li>
+                        <li class="mb-0">Refunds are subject to the <a href="#refund">Refund and Cancellation Policy</a>.</li>
+                    </ul>
+                </article>
+
+                <article id="copyright" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">7. Copyright and Content Ownership Policy</h2>
+                        <span class="small text-muted">Last Updated: <%= lastUpdated %></span>
+                    </div>
+                    <p class="small">BookNest Publications respects copyright and intellectual property rights.</p>
+                    <ul class="small text-muted ps-3 mb-3">
+                        <li class="mb-1">Authors retain ownership of their original books and content.</li>
+                        <li class="mb-1">Authors must upload only content they own or are legally authorised to distribute.</li>
+                        <li class="mb-1">Uploading a book does not transfer copyright ownership to BookNest.</li>
+                        <li class="mb-1">Authors grant BookNest limited permission to display, host, and promote their book listings.</li>
+                        <li class="mb-1">Pirated books, unauthorised scans, copied manuscripts, and stolen content are prohibited.</li>
+                        <li class="mb-1">BookNest may review reported content and restrict or remove content where appropriate.</li>
+                        <li class="mb-1">Copyright owners may report infringement by providing their contact details, proof of ownership, and the relevant book or content link.</li>
+                        <li class="mb-0">Authors are responsible for ensuring that their uploaded content does not violate others' rights.</li>
+                    </ul>
+                    <p class="small mb-0"><strong>For copyright complaints:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></p>
+                </article>
+
+                <article id="faq" class="bn-form-box" style="scroll-margin-top: 88px;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom mb-3">
+                        <h2 class="h5 fw-bold mb-0">8. Customer Support and FAQ</h2>
+                        <span class="small text-muted">Welcome to BookNest Publications Support!</span>
+                    </div>
+
+                    <h3 class="h6 fw-semibold mb-3">Frequently Asked Questions</h3>
+                    <div class="d-flex flex-column gap-2 small mb-4">
+                        <div><strong>1. What is BookNest?</strong><br><span class="text-muted">BookNest is an online marketplace where independent authors sell physical books and eBooks.</span></div>
+                        <div><strong>2. How can I buy a book?</strong><br><span class="text-muted">Browse books, select a book, add it to your cart, and complete checkout.</span></div>
+                        <div><strong>3. Who delivers physical books?</strong><br><span class="text-muted">The respective author manages packing and delivery.</span></div>
+                        <div><strong>4. How can I track my order?</strong><br><span class="text-muted">Check your order details for the courier and tracking information provided by the author.</span></div>
+                        <div><strong>5. When will I receive my eBook?</strong><br><span class="text-muted">After the applicable payment verification and access process is completed.</span></div>
+                        <div><strong>6. What if payment succeeds but my order is not created?</strong><br><span class="text-muted">Contact support with your payment reference or UTR.</span></div>
+                        <div><strong>7. Can I cancel an order?</strong><br><span class="text-muted">Cancellation depends on the order status and <a href="#refund">Refund and Cancellation Policy</a>.</span></div>
+                        <div><strong>8. Can I become an author?</strong><br><span class="text-muted">Yes. Register through the <a href="/register_author.php">Author Registration</a> option and upload your books after accepting the <a href="#author-agreement">Author Agreement</a>.</span></div>
+                        <div><strong>9. Is the author free trial available?</strong><br><span class="text-muted">Yes. Eligible new authors receive one successful order as a free trial.</span></div>
+                        <div><strong>10. Does BookNest charge sales commission?</strong><br><span class="text-muted">No. BookNest currently follows a subscription-based model.</span></div>
+                    </div>
+
+                    <div class="p-3 rounded bg-subtle-blue border small">
+                        <h3 class="h6 fw-semibold mb-2">Contact Support</h3>
+                        <div><strong>BookNest Publications</strong></div>
+                        <div><strong>Email:</strong> <a href="mailto:<%= supportEmail %>"><%= supportEmail %></a></div>
+                        <div><strong>Website:</strong> <a href="<%= baseAppUrl %>"><%= baseAppUrl %></a></div>
+                        <div><strong>Support Hours:</strong> Mon &ndash; Sat, 9:30 AM &ndash; 6:00 PM IST</div>
+                        <div class="text-muted mt-2 mb-3">Please include your registered email and order ID when contacting support. Thank you for using BookNest Publications!</div>
+                        <a href="/contact.php" class="btn btn-primary btn-sm"><i class="bi bi-chat-dots me-1"></i>Open Contact Form</a>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </div>
+</section>
+
+<%- include('../partials/footer') %>

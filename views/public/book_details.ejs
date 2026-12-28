@@ -128,7 +128,7 @@
                                     <strong>New Orders Temporarily Disabled:</strong> This author's books are temporarily paused while they activate a BookNest subscription.
                                 </div>
                             <% } else if (currentUser && currentUser.role !== 'customer') { %>
-                                <div class="small text-muted">Log in with a Customer account to purchase books.</div>
+                                <div class="small text-muted">Log in with a Customer account or log out to shop as a guest.</div>
                             <% } else { %>
                                 <button type="submit" id="addToCartBtn" class="btn btn-primary px-4">
                                     <i class="bi bi-cart-plus me-2"></i>Add to Cart

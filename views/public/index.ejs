@@ -90,7 +90,7 @@
                                 <div class="d-flex flex-wrap gap-2">
                                     <% if (Number(spotlightBook.author_can_sell) === 0) { %>
                                         <span class="btn btn-outline-light btn-sm disabled flex-grow-1">Orders Paused</span>
-                                    <% } else if (currentUser && currentUser.role === 'customer') { %>
+                                    <% } else if (!currentUser || currentUser.role === 'customer') { %>
                                         <form method="POST" action="/cart_action.php" class="d-inline flex-grow-1">
                                             <%- csrfField() %>
                                             <input type="hidden" name="action" value="add">
@@ -98,12 +98,12 @@
                                             <input type="hidden" name="format_type" id="bnSpotFormatInput" value="<%= spotDefaultFormat %>">
                                             <input type="hidden" name="quantity" value="1">
                                             <button type="submit" class="btn bn-btn-amber btn-sm w-100">
-                                                <i class="bi bi-cart-plus me-1"></i>Add (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
+                                                <i class="bi bi-cart-plus me-1"></i>Add to Cart (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
                                             </button>
                                         </form>
                                     <% } else { %>
                                         <a href="<%= spotPreviewUrl %>" class="btn bn-btn-amber btn-sm flex-grow-1">
-                                            <i class="bi bi-bag me-1"></i>Buy (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
+                                            <i class="bi bi-bag me-1"></i>View (<span id="bnSpotPriceText"><%= formatPrice(spotDefaultPrice) %></span>)
                                         </a>
                                     <% } %>
                                     <button type="button" class="btn btn-outline-light btn-sm bn-look-inside-btn"

@@ -129,6 +129,234 @@ function getCartCount(userId) {
   return Number(db.scalar('SELECT COALESCE(SUM(quantity), 0) FROM cart WHERE user_id = ?', [userId]) || 0);
 }
 
+function getGuestCart(req) {
+  if (!req || !req.session) return [];
+  if (!Array.isArray(req.session.guest_cart)) req.session.guest_cart = [];
+  return req.session.guest_cart;
+}
+
+function getGuestCartCount(req) {
+  return getGuestCart(req).reduce((sum, it) => sum + Math.max(0, Number(it.quantity || 0)), 0);
+}
+
+function getCartCountForRequest(req, currentUser) {
+  if (currentUser && currentUser.role === 'customer') return getCartCount(currentUser.id);
+  if (!currentUser) return getGuestCartCount(req);
+  return 0;
+}
+
+function addToGuestCart(req, bookId, formatType, qty = 1, maxStock = 999) {
+  const cart = getGuestCart(req);
+  const existing = cart.find((it) => Number(it.book_id) === Number(bookId) && it.format_type === formatType);
+  if (formatType === 'ebook') {
+    if (existing) existing.quantity = 1;
+    else cart.push({ book_id: Number(bookId), format_type: 'ebook', quantity: 1 });
+    return { qty: 1, adjusted: false };
+  }
+  const cur = existing ? Number(existing.quantity || 0) : 0;
+  let next = cur + Math.max(1, Number(qty || 1));
+  let adjusted = false;
+  if (next > maxStock) {
+    next = Math.max(1, maxStock);
+    adjusted = true;
+  }
+  if (existing) existing.quantity = next;
+  else cart.push({ book_id: Number(bookId), format_type: 'physical', quantity: next });
+  return { qty: next, adjusted };
+}
+
+function setGuestCartQty(req, bookId, formatType, nextQty, maxStock = 999) {
+  const cart = getGuestCart(req);
+  const idx = cart.findIndex((it) => Number(it.book_id) === Number(bookId) && it.format_type === formatType);
+  if (idx === -1) return { found: false };
+  if (formatType === 'ebook') {
+    cart[idx].quantity = 1;
+    return { found: true, qty: 1, adjusted: false };
+  }
+  if (nextQty <= 0) {
+    cart.splice(idx, 1);
+    return { found: true, removed: true };
+  }
+  let q = Math.max(1, Number(nextQty || 1));
+  let adjusted = false;
+  if (maxStock > 0 && q > maxStock) {
+    q = maxStock;
+    adjusted = true;
+  }
+  cart[idx].quantity = q;
+  return { found: true, qty: q, adjusted };
+}
+
+function removeFromGuestCart(req, bookId, formatType) {
+  const cart = getGuestCart(req);
+  const before = cart.length;
+  req.session.guest_cart = cart.filter((it) => !(Number(it.book_id) === Number(bookId) && it.format_type === formatType));
+  return req.session.guest_cart.length < before;
+}
+
+function mergeGuestCartIntoUser(req, userId) {
+  const guestItems = getGuestCart(req);
+  if (!guestItems.length || !userId || userId <= 0) return 0;
+  let merged = 0;
+  db.transaction(() => {
+    for (const g of guestItems) {
+      const bookId = parseInt(g.book_id || '0', 10) || 0;
+      const fmt = String(g.format_type || '').trim();
+      if (bookId <= 0 || !['ebook', 'physical'].includes(fmt)) continue;
+      const row = db.get(
+        `SELECT b.id, b.author_id, COALESCE(inv.stock_quantity, 0) AS stock_quantity
+         FROM books b
+         INNER JOIN book_formats bf ON bf.book_id = b.id AND bf.format_type = ? AND bf.is_available = 1
+         INNER JOIN book_prices bp ON bp.book_id = b.id AND bp.format_type = ?
+         LEFT JOIN inventory inv ON inv.book_id = b.id
+         WHERE b.id = ? AND b.status = 'approved' LIMIT 1`,
+        [fmt, fmt, bookId]
+      );
+      if (!row || !getAuthorSellingState(row.author_id).canAcceptNewOrders) continue;
+      if (fmt === 'ebook') {
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'ebook', 1) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = 1",
+          [userId, bookId]
+        );
+        merged++;
+      } else {
+        const stock = Number(row.stock_quantity || 0);
+        if (stock <= 0) continue;
+        const existingQty = Number(db.scalar("SELECT quantity FROM cart WHERE user_id = ? AND book_id = ? AND format_type = 'physical'", [userId, bookId]) || 0);
+        const targetQty = Math.min(stock, existingQty + Math.max(1, Number(g.quantity || 1)));
+        db.run(
+          "INSERT INTO cart (user_id, book_id, format_type, quantity) VALUES (?, ?, 'physical', ?) ON CONFLICT(user_id, book_id, format_type) DO UPDATE SET quantity = excluded.quantity",
+          [userId, bookId, targetQty]
+        );
+        merged++;
+      }
+    }
+  });
+  req.session.guest_cart = [];
+  return merged;
+}
+
+function fetchCartViewItems(req, currentUser) {
+  let rawItems = [];
+  if (currentUser && currentUser.role === 'customer') {
+    rawItems = db.all(
+      `SELECT c.id AS cart_id, c.book_id, c.format_type, c.quantity,
+              b.title, b.author_id, b.cover_image, b.status AS book_status,
+              a.pen_name AS author_name, bp.price AS unit_price, bf.is_available,
+              COALESCE(inv.stock_quantity, 0) AS stock_quantity
+       FROM cart c
+       INNER JOIN books b ON b.id = c.book_id
+       INNER JOIN authors a ON a.id = b.author_id
+       LEFT JOIN book_formats bf ON bf.book_id = c.book_id AND bf.format_type = c.format_type
+       LEFT JOIN book_prices bp ON bp.book_id = c.book_id AND bp.format_type = c.format_type
+       LEFT JOIN inventory inv ON inv.book_id = c.book_id
+       WHERE c.user_id = ? ORDER BY c.added_at DESC`,
+      [currentUser.id]
+    );
+  } else if (!currentUser) {
+    for (const g of getGuestCart(req)) {
+      const row = db.get(
+        `SELECT b.id AS book_id, b.title, b.author_id, b.cover_image, b.status AS book_status,
+                a.pen_name AS author_name, bp.price AS unit_price, bf.is_available,
+                COALESCE(inv.stock_quantity, 0) AS stock_quantity
+         FROM books b
+         INNER JOIN authors a ON a.id = b.author_id
+         LEFT JOIN book_formats bf ON bf.book_id = b.id AND bf.format_type = ?
+         LEFT JOIN book_prices bp ON bp.book_id = b.id AND bp.format_type = ?
+         LEFT JOIN inventory inv ON inv.book_id = b.id
+         WHERE b.id = ? LIMIT 1`,
+        [g.format_type, g.format_type, g.book_id]
+      );
+      if (row) {
+        rawItems.push({
+          cart_id: 0,
+          book_id: Number(g.book_id),
+          format_type: g.format_type,
+          quantity: g.format_type === 'ebook' ? 1 : Math.max(1, Number(g.quantity || 1)),
+          title: row.title,
+          author_id: row.author_id,
+          cover_image: row.cover_image,
+          book_status: row.book_status,
+          author_name: row.author_name,
+          unit_price: row.unit_price,
+          is_available: row.is_available,
+          stock_quantity: row.stock_quantity,
+        });
+      }
+    }
+  }
+
+  let subtotal = 0;
+  let hasPhysical = false;
+  let hasCheckoutIssue = false;
+  for (const item of rawItems) {
+    const unitPrice = Number(item.unit_price || 0);
+    const qty = Number(item.quantity || 1);
+    subtotal += unitPrice * qty;
+    if (item.format_type === 'physical') hasPhysical = true;
+    item.authorCanSell = getAuthorSellingState(item.author_id).canAcceptNewOrders;
+    if (!item.authorCanSell || item.book_status !== 'approved' || Number(item.is_available) !== 1 || unitPrice <= 0) {
+      hasCheckoutIssue = true;
+    }
+    if (item.format_type === 'physical' && Number(item.stock_quantity) < qty) {
+      hasCheckoutIssue = true;
+    }
+  }
+  const cfCfg = config.getCashfreeConfig();
+  const deliveryCharge = hasPhysical && cfCfg.deliveryCharge > 0 ? cfCfg.deliveryCharge : 0;
+  const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
+  return {
+    cartItems: rawItems,
+    subtotal: Math.round(subtotal * 100) / 100,
+    deliveryCharge,
+    finalTotal,
+    hasPhysical,
+    hasCheckoutIssue,
+  };
+}
+
+function hashToken(raw) {
+  return crypto.createHash('sha256').update(String(raw || '')).digest('hex');
+}
+
+function addMinutesSql(minutes) {
+  const target = new Date(Date.now() + Number(minutes) * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())} ${pad(target.getHours())}:${pad(target.getMinutes())}:${pad(target.getSeconds())}`;
+}
+
+function issueEmailVerificationToken(userId) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = addMinutesSql(24 * 60);
+  db.run(
+    'UPDATE users SET email_verification_token_hash = ?, email_verification_expires_at = ? WHERE id = ?',
+    [tokenHash, expiresAt, userId]
+  );
+  return rawToken;
+}
+
+function issuePasswordResetToken(userId) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = addMinutesSql(30);
+  db.run(
+    'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ? WHERE id = ?',
+    [tokenHash, expiresAt, userId]
+  );
+  return rawToken;
+}
+
+function validateIndianPincode(raw) {
+  const clean = String(raw || '').trim();
+  return /^[1-9]\d{5}$/.test(clean);
+}
+
+function validateMobilePhone(raw) {
+  const digits = String(raw || '').replace(/[^\d]/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+}
+
 function getAuthorByUser(userId) {
   return db.get('SELECT * FROM authors WHERE user_id = ? LIMIT 1', [userId]);
 }
@@ -517,6 +745,19 @@ module.exports = {
   statusLabel,
   formatBadgeLabel,
   getCartCount,
+  getGuestCart,
+  getGuestCartCount,
+  getCartCountForRequest,
+  addToGuestCart,
+  setGuestCartQty,
+  removeFromGuestCart,
+  mergeGuestCartIntoUser,
+  fetchCartViewItems,
+  hashToken,
+  issueEmailVerificationToken,
+  issuePasswordResetToken,
+  validateIndianPincode,
+  validateMobilePhone,
   getAuthorByUser,
   saveImageUpload,
   savePdfUpload,

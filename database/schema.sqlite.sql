@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS `users` (
   `state` TEXT DEFAULT NULL,
   `pincode` TEXT DEFAULT NULL,
   `status` TEXT NOT NULL DEFAULT 'active' CHECK (`status` IN ('active', 'blocked')),
+  `email_verified_at` TEXT DEFAULT NULL,
+  `email_verification_token_hash` TEXT DEFAULT NULL,
+  `email_verification_expires_at` TEXT DEFAULT NULL,
+  `reset_token_hash` TEXT DEFAULT NULL,
+  `reset_token_expires_at` TEXT DEFAULT NULL,
   `created_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   `updated_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -139,10 +144,14 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `is_demo` INTEGER NOT NULL DEFAULT 0,
   `shipping_name` TEXT DEFAULT NULL,
   `shipping_phone` TEXT DEFAULT NULL,
+  `shipping_house` TEXT DEFAULT NULL,
+  `shipping_street` TEXT DEFAULT NULL,
   `shipping_address` TEXT DEFAULT NULL,
   `shipping_city` TEXT DEFAULT NULL,
   `shipping_state` TEXT DEFAULT NULL,
   `shipping_pincode` TEXT DEFAULT NULL,
+  `shipping_country` TEXT DEFAULT 'India',
+  `confirmation_email_sent_at` TEXT DEFAULT NULL,
   `created_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   `updated_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
@@ -518,16 +527,28 @@ CREATE TABLE IF NOT EXISTS `cashfree_subscription_orders` (
   FOREIGN KEY (`subscription_id`) REFERENCES `author_subscriptions` (`id`) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS `email_logs` (
+  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `recipient_email` TEXT NOT NULL,
+  `subject` TEXT NOT NULL,
+  `email_type` TEXT NOT NULL,
+  `order_number` TEXT DEFAULT NULL,
+  `status` TEXT NOT NULL DEFAULT 'logged',
+  `error_message` TEXT DEFAULT NULL,
+  `preview_note` TEXT DEFAULT NULL,
+  `created_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 -- ============================================================================
 -- Seed Data
 -- ============================================================================
 
-INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `phone`, `address`, `city`, `state`, `pincode`, `status`) VALUES
-(1, 'BookNest Admin', 'admin@booknest.local', 'NEEDS_PASSWORD_INIT', 'admin', '9876543210', 'BookNest Publishing House, MG Road', 'Pune', 'Maharashtra', '411001', 'active'),
-(2, 'Aarav Kulkarni', 'aarav@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9822011223', '14 Sahyadri Colony, Kothrud', 'Pune', 'Maharashtra', '411038', 'active'),
-(3, 'Meera Deshmukh', 'meera@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9890044556', '22 Lakeview Apartments, Indiranagar', 'Bengaluru', 'Karnataka', '560038', 'active'),
-(4, 'Priya Sharma', 'priya@booknest.local', 'NEEDS_PASSWORD_INIT', 'customer', '9765432109', 'Flat 304, Rose Residency, Baner', 'Pune', 'Maharashtra', '411045', 'active'),
-(5, 'Vikram Rao', 'vikram@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9811223344', '9 Residency Road', 'Hyderabad', 'Telangana', '500001', 'active');
+INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `phone`, `address`, `city`, `state`, `pincode`, `status`, `email_verified_at`) VALUES
+(1, 'BookNest Admin', 'admin@booknest.local', 'NEEDS_PASSWORD_INIT', 'admin', '9876543210', 'BookNest Publishing House, MG Road', 'Pune', 'Maharashtra', '411001', 'active', datetime('now', 'localtime')),
+(2, 'Aarav Kulkarni', 'aarav@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9822011223', '14 Sahyadri Colony, Kothrud', 'Pune', 'Maharashtra', '411038', 'active', datetime('now', 'localtime')),
+(3, 'Meera Deshmukh', 'meera@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9890044556', '22 Lakeview Apartments, Indiranagar', 'Bengaluru', 'Karnataka', '560038', 'active', datetime('now', 'localtime')),
+(4, 'Priya Sharma', 'priya@booknest.local', 'NEEDS_PASSWORD_INIT', 'customer', '9765432109', 'Flat 304, Rose Residency, Baner', 'Pune', 'Maharashtra', '411045', 'active', datetime('now', 'localtime')),
+(5, 'Vikram Rao', 'vikram@booknest.local', 'NEEDS_PASSWORD_INIT', 'author', '9811223344', '9 Residency Road', 'Hyderabad', 'Telangana', '500001', 'active', datetime('now', 'localtime'));
 
 INSERT INTO `authors` (`id`, `user_id`, `pen_name`, `bio`, `qualification`, `website`, `upi_id`, `upi_qr_image`, `bank_details`, `verified`, `trial_status`) VALUES
 (1, 2, 'Aarav Kulkarni', 'Software educator and technical writer focusing on practical web development, databases, and computer science fundamentals for diploma and engineering students.', 'M.E. Computer Engineering', 'https://aaravwrites.example.com', 'aarav.books@upi', 'qr_author_1.png', 'HDFC Bank - A/C 50100022994821 - IFSC HDFC0000104', 1, 'completed'),
