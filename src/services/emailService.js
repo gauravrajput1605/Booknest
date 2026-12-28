@@ -23,6 +23,10 @@ function getTransporter(mailCfg) {
     port: mailCfg.port,
     secure: mailCfg.secure,
     requireTLS: mailCfg.port === 587 && !mailCfg.secure,
+    family: 4,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: {
       user: mailCfg.user,
       pass: mailCfg.pass,
@@ -30,6 +34,24 @@ function getTransporter(mailCfg) {
   });
   cachedTransportKey = key;
   return cachedTransporter;
+}
+
+async function verifySmtpConnection() {
+  const mailCfg = config.getMailConfig();
+  if (!mailCfg.isConfigured) {
+    console.warn('[BookNest Email] SMTP is NOT configured yet (missing SMTP_USER or SMTP_PASS in environment).');
+    return { ok: false, configured: false };
+  }
+  try {
+    const transporter = getTransporter(mailCfg);
+    await transporter.verify();
+    console.log(`[BookNest Email] SMTP ready (${mailCfg.host}:${mailCfg.port}, secure=${mailCfg.secure}, from=${mailCfg.from})`);
+    return { ok: true, configured: true };
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : 'SMTP verify error');
+    console.error(`[BookNest Email] SMTP check failed (${mailCfg.host}:${mailCfg.port}): ${msg}`);
+    return { ok: false, configured: true, error: msg };
+  }
 }
 
 function wrapEmailLayout(title, bodyHtml) {
@@ -110,6 +132,7 @@ async function sendMail({
         text,
       });
       status = 'sent';
+      console.log(`[BookNest Email] Sent (${emailType}) -> ${String(to).trim()}`);
     } catch (err) {
       status = 'failed';
       errorMsg = String(err && err.message ? err.message : 'SMTP delivery failed');
@@ -118,6 +141,7 @@ async function sendMail({
   } else {
     status = 'not_configured';
     errorMsg = 'Gmail SMTP credentials (SMTP_USER / SMTP_PASS) are not configured in .env.';
+    console.warn(`[BookNest Email] Skipped (${emailType}) -> ${to}: ${errorMsg}`);
   }
 
   const savedHtml = storeRetryBody && status !== 'sent' ? html : null;
@@ -692,6 +716,7 @@ async function sendAuthorSubscriptionExpiryReminders(baseAppUrl = '') {
 
 module.exports = {
   sendMail,
+  verifySmtpConnection,
   retryFailedEmails,
   sendVerificationEmail,
   sendPasswordResetEmail,

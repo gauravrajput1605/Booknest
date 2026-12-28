@@ -513,25 +513,30 @@ router.all(['/register_author.php', '/register_author'], async (req, res) => {
         errors.push('An account with this email already exists.');
       } else {
         try {
-          const authorId = db.transaction(() => {
+          const reg = db.transaction(() => {
             const hash = bcrypt.hashSync(password, 10);
             const uIns = db.run(
-              "INSERT INTO users (name, email, password_hash, role, phone, status) VALUES (?, ?, ?, 'author', ?, 'active')",
+              "INSERT INTO users (name, email, password_hash, role, phone, status, email_verified_at) VALUES (?, ?, ?, 'author', ?, 'active', NULL)",
               [old.name, old.email, hash, old.phone || null]
             );
             const aIns = db.run(
               'INSERT INTO authors (user_id, pen_name, bio, qualification, bank_details, verified) VALUES (?, ?, ?, ?, ?, 0)',
               [uIns.lastInsertRowid, old.pen_name, old.bio || null, old.qualification || null, old.bank_details || null]
             );
-            return aIns.lastInsertRowid;
+            return { userId: Number(uIns.lastInsertRowid), authorId: Number(aIns.lastInsertRowid) };
           });
           try {
-            cashfree.ensureVendorRow(authorId);
+            const rawVerifyToken = h.issueEmailVerificationToken(reg.userId);
+            const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawVerifyToken)}`;
+            await emailService.sendVerificationEmail({ name: old.name, email: old.email }, verifyUrl);
+          } catch (_) {}
+          try {
+            cashfree.ensureVendorRow(reg.authorId);
             if (config.getCashfreeConfig().isSandboxConfigured) {
-              await cashfree.onboardVendor(authorId);
+              await cashfree.onboardVendor(reg.authorId);
             }
           } catch (_) {}
-          mw.setFlash(req, 'success', 'Author account registered! Your Free Trial is active — complete your profile, publish your first book for free, and make your first sale (0% commission).');
+          mw.setFlash(req, 'success', 'Author account registered! Please check your email to verify your address, then log in to start your Free Trial.');
           return res.redirect('/login.php');
         } catch (_) {
           errors.push('Registration could not be completed. Please try again.');

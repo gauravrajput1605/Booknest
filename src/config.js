@@ -58,9 +58,13 @@ module.exports = {
     const port = Number(env('SMTP_PORT', '587')) || 587;
     const secure = env('SMTP_SECURE', 'false').toLowerCase() === 'true';
     const user = env('SMTP_USER', '');
-    const pass = env('SMTP_PASS', '');
+    // Google displays 16-char App Passwords in groups of 4 separated by spaces; strip whitespace safely.
+    const pass = env('SMTP_PASS', '').replace(/\s+/g, '');
     const defaultFrom = user ? `BookNest Publications <${user}>` : 'BookNest Publications <support@booknest.local>';
-    const from = env('SMTP_FROM', defaultFrom);
+    let from = env('SMTP_FROM', defaultFrom);
+    if (user && /@booknest\.local\b/i.test(from)) {
+      from = `BookNest Publications <${user}>`;
+    }
     return {
       host,
       port,

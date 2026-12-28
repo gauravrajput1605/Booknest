@@ -93,6 +93,7 @@ if (require.main === module) {
     .then((app) => {
       app.listen(config.PORT, '0.0.0.0', () => {
         console.log(`BookNest Node.js + SQLite server listening on http://0.0.0.0:${config.PORT}`);
+        emailService.verifySmtpConnection().catch(() => {});
       });
       const retryTimer = setInterval(() => {
         emailService.retryFailedEmails(10).catch(() => {});
