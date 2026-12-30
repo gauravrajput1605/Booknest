@@ -6,6 +6,7 @@ const db = require('../db');
 const h = require('../helpers');
 const mw = require('../middleware');
 const cashfree = require('../services/cashfreeSandbox');
+const emailService = require('../services/emailService');
 
 const router = express.Router();
 router.use(mw.requireRole('author'));
@@ -202,6 +203,22 @@ router.all(['/subscription.php', '/subscription'], mw.upload.single('payment_scr
               [payIns.lastInsertRowid, authorId, scResult.filename, scResult.sha256, scResult.size || 0, scResult.mime]
             );
           });
+          try {
+            await emailService.sendAdminNotificationEmail({
+              subject: `Admin Alert: Author Subscription Proof Submitted (UTR ${enteredUtr})`,
+              title: 'Subscription Payment Verification Needed',
+              summary: `Author ${author.pen_name} submitted a subscription payment proof for verification.`,
+              details: [
+                ['Author', `${author.pen_name} (${user.email})`],
+                ['Plan', `${plan.name} (${h.formatPrice(plan.price)})`],
+                ['UTR Reference', enteredUtr],
+              ],
+              actionUrl: `${mw.getBaseAppUrl(req)}/admin/subscriptions.php`,
+              actionLabel: 'Review Subscription Proofs',
+              emailType: 'admin_subscription_proof',
+              dedupeKey: `sub_utr:${enteredUtr}`,
+            });
+          } catch (_) {}
           mw.setFlash(req, 'success', `Subscription payment proof (UTR: ${enteredUtr}) submitted with Pending status. Admin will verify and activate your plan.`);
           return res.redirect('/author/subscription.php');
         } catch (err) {
@@ -330,7 +347,7 @@ router.get(['/books.php', '/books'], (req, res) => {
   });
 });
 
-router.all(['/submit_book.php', '/submit_book'], mw.upload.fields([{ name: 'cover_image', maxCount: 1 }, { name: 'ebook_file', maxCount: 1 }]), (req, res) => {
+router.all(['/submit_book.php', '/submit_book'], mw.upload.fields([{ name: 'cover_image', maxCount: 1 }, { name: 'ebook_file', maxCount: 1 }]), async (req, res) => {
   const author = getOrCreateAuthor(req.currentUser);
   if (!mw.requireActiveAuthorSubscription(req, res, author.id)) {
     cleanupTempFiles(req.files);
@@ -393,7 +410,7 @@ router.all(['/submit_book.php', '/submit_book'], mw.upload.fields([{ name: 'cove
 
     if (!errors.length) {
       try {
-        db.transaction(() => {
+        const submittedBookId = db.transaction(() => {
           const slug = h.makeSlug(old.title, 'books');
           const bIns = db.run(
             `INSERT INTO books (author_id, category_id, title, slug, isbn, description, language, pages, publication_year, cover_image, ebook_file, status)
@@ -416,7 +433,24 @@ router.all(['/submit_book.php', '/submit_book'], mw.upload.fields([{ name: 'cove
           }
           db.run('INSERT INTO inventory (book_id, stock_quantity, low_stock_threshold) VALUES (?, ?, 5)', [bookId, needPhysical ? stockQty : 0]);
           db.run("INSERT INTO book_submissions (book_id, author_id, submission_status) VALUES (?, ?, 'pending')", [bookId, author.id]);
+          return bookId;
         });
+        try {
+          await emailService.sendAdminNotificationEmail({
+            subject: `Admin Alert: New Book Submission "${old.title}"`,
+            title: 'New Book Submission Awaiting Review',
+            summary: `Author ${author.pen_name} submitted a new book for admin approval.`,
+            details: [
+              ['Book Title', old.title],
+              ['Author', author.pen_name],
+              ['Format', old.format_mode],
+            ],
+            actionUrl: `${mw.getBaseAppUrl(req)}/admin/submissions.php`,
+            actionLabel: 'Review Book Submissions',
+            emailType: 'admin_book_submission',
+            dedupeKey: `book_sub:${submittedBookId}`,
+          });
+        } catch (_) {}
         mw.setFlash(req, 'success', 'Book submitted for admin review! Once approved, it will appear in the public bookstore.');
         return res.redirect('/author/books.php');
       } catch (_) {

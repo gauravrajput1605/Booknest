@@ -233,7 +233,7 @@ router.get(['/author_agreement.php', '/author_agreement'], (_req, res) => res.re
 router.get(['/copyright.php', '/copyright'], (_req, res) => res.redirect('/policies.php#copyright'));
 router.get(['/faq.php', '/faq'], (_req, res) => res.redirect('/policies.php#faq'));
 
-router.all(['/contact.php', '/contact'], (req, res) => {
+router.all(['/contact.php', '/contact'], async (req, res) => {
   const user = res.locals.currentUser;
   const old = {
     name: user && req.method === 'GET' ? user.name : '',
@@ -256,7 +256,23 @@ router.all(['/contact.php', '/contact'], (req, res) => {
     if (!old.message) errors.push('Please enter your message.');
 
     if (!errors.length) {
-      db.run('INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)', [old.name, old.email, old.subject, old.message]);
+      const msgIns = db.run('INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)', [old.name, old.email, old.subject, old.message]);
+      try {
+        await emailService.sendAdminNotificationEmail({
+          subject: `Admin Alert: New Contact Message - ${old.subject}`,
+          title: 'New Support Inquiry Received',
+          summary: `${old.name} (${old.email}) submitted a contact message on BookNest Publications.`,
+          details: [
+            ['From', `${old.name} (${old.email})`],
+            ['Subject', old.subject],
+            ['Message', old.message],
+          ],
+          actionUrl: `${mw.getBaseAppUrl(req)}/admin/messages.php`,
+          actionLabel: 'Open Contact Messages',
+          emailType: 'admin_contact_inquiry',
+          dedupeKey: `contact:${msgIns.lastInsertRowid}`,
+        });
+      } catch (_) {}
       mw.setFlash(req, 'success', 'Thank you for contacting BookNest! Our team has received your message.');
       return res.redirect('/contact.php');
     }

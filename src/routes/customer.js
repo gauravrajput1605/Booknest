@@ -228,6 +228,7 @@ router.all(['/checkout.php', '/checkout'], async (req, res) => {
             return { orderId, ordNum, serverTotal };
           });
           await emailService.sendOrderConfirmationEmail(orderResult.orderId, mw.getBaseAppUrl(req));
+          await emailService.sendOrderAdminNotification(orderResult.orderId, mw.getBaseAppUrl(req));
           mw.setFlash(req, 'success', `Cash on Delivery order ${orderResult.ordNum} placed! Pay ${h.formatPrice(orderResult.serverTotal)} upon delivery.`);
           return res.redirect(`/customer/order_confirmation.php?order_id=${orderResult.orderId}`);
         } catch (err) {
@@ -327,6 +328,7 @@ router.all(['/cashfree_pay.php', '/cashfree_pay'], async (req, res) => {
   }
   if (cfOrder && cfOrder.bn_payment_status === 'paid') {
     await emailService.sendOrderConfirmationEmail(cfOrder.bn_order_id, mw.getBaseAppUrl(req));
+    await emailService.sendOrderAdminNotification(cfOrder.bn_order_id, mw.getBaseAppUrl(req));
   }
 
   const items = db.all(

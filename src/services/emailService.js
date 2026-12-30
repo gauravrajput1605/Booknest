@@ -1,4 +1,4 @@
-const { Resend } = require('resend');
+const { BrevoClient } = require('@getbrevo/brevo');
 const config = require('../config');
 const db = require('../db');
 const h = require('../helpers');
@@ -33,47 +33,68 @@ function wrapEmailLayout(title, bodyHtml) {
 </html>`;
 }
 
-async function sendMail({ to, subject, html, text, emailType = 'general', orderNumber = null, previewNote = null }) {
+function extractBrevoError(err) {
+  if (!err) return 'Unexpected Brevo API error.';
+  if (err.body && typeof err.body === 'object') {
+    if (err.body.message) return String(err.body.message);
+    if (err.body.code) return String(err.body.code);
+  }
+  return err.message ? String(err.message) : 'Unexpected Brevo API error.';
+}
+
+async function sendMail({ to, toName = '', subject, html, text, emailType = 'general', orderNumber = null, previewNote = null }) {
   const mailCfg = config.getMailConfig();
+  const cleanTo = String(to || '').trim();
   let status = 'logged';
   let errorMsg = null;
   let messageId = null;
 
+  if (!cleanTo) {
+    return {
+      ok: false,
+      delivered: false,
+      status: 'failed',
+      messageId: null,
+      configured: mailCfg.isConfigured,
+      error: 'Recipient email address is required.',
+    };
+  }
+
   if (mailCfg.isConfigured) {
     try {
-      const resend = new Resend(mailCfg.apiKey);
-      const { data, error } = await resend.emails.send({
-        from: mailCfg.from,
-        to: [String(to).trim()],
+      const brevo = new BrevoClient({ apiKey: mailCfg.apiKey });
+      const payload = {
+        sender: { email: mailCfg.fromEmail, name: mailCfg.fromName },
+        to: [toName ? { email: cleanTo, name: String(toName).trim() } : { email: cleanTo }],
         subject: String(subject),
-        html,
-        text,
-      });
-      if (!error && data && data.id) {
+        htmlContent: html,
+        textContent: text,
+      };
+      const result = await brevo.transactionalEmails.sendTransacEmail(payload);
+      const returnedId = result && result.messageId ? String(result.messageId).trim() : '';
+      if (returnedId) {
         status = 'sent';
-        messageId = String(data.id);
+        messageId = returnedId;
       } else {
         status = 'failed';
-        errorMsg = (error && (error.message || error.name))
-          ? String(error.message || error.name)
-          : 'Resend API did not confirm delivery.';
-        console.error('[BookNest Resend Error]', { emailType, to, error: errorMsg });
+        errorMsg = 'Brevo API did not return a confirmed messageId.';
+        console.error('[BookNest Brevo Error]', { emailType, to: cleanTo, error: errorMsg });
       }
     } catch (err) {
       status = 'failed';
-      errorMsg = err && err.message ? String(err.message) : 'Unexpected Resend API error.';
-      console.error('[BookNest Resend Exception]', { emailType, to, error: errorMsg });
+      errorMsg = extractBrevoError(err);
+      console.error('[BookNest Brevo Error]', { emailType, to: cleanTo, statusCode: err && err.statusCode, error: errorMsg });
     }
   }
 
   const finalNote = messageId
-    ? `${previewNote ? `${previewNote} | ` : ''}Resend ID: ${messageId}`
+    ? `${previewNote ? `${previewNote} | ` : ''}Brevo ID: ${messageId}`
     : (previewNote || null);
 
   try {
     db.run(
       'INSERT INTO email_logs (recipient_email, subject, email_type, order_number, status, error_message, preview_note) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [String(to), String(subject), String(emailType), orderNumber || null, status, errorMsg, finalNote]
+      [cleanTo, String(subject), String(emailType), orderNumber || null, status, errorMsg, finalNote]
     );
   } catch (_) {}
 
@@ -83,9 +104,28 @@ async function sendMail({ to, subject, html, text, emailType = 'general', orderN
     status,
     messageId,
     configured: mailCfg.isConfigured,
-    smtpConfigured: mailCfg.isConfigured,
     error: errorMsg,
   };
+}
+
+function resolveAdminRecipients() {
+  const seen = new Map();
+  const dbAdmins = db.all(
+    "SELECT name, email FROM users WHERE role = 'admin' AND status = 'active' AND LOWER(email) NOT LIKE '%@booknest.local' ORDER BY id ASC"
+  );
+  for (const adm of dbAdmins) {
+    const email = String(adm.email || '').trim();
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      seen.set(email.toLowerCase(), { email, name: String(adm.name || 'BookNest Admin').trim() });
+    }
+  }
+  for (const envEmail of config.getAdminNotificationEmails()) {
+    const key = envEmail.toLowerCase();
+    if (!seen.has(key)) {
+      seen.set(key, { email: envEmail, name: 'BookNest Admin' });
+    }
+  }
+  return Array.from(seen.values());
 }
 
 async function sendVerificationEmail(user, verifyUrl) {
@@ -100,7 +140,7 @@ async function sendVerificationEmail(user, verifyUrl) {
     <p style="font-size:12px;color:#64748B;">If you did not create this account, you can safely ignore this email.</p>
   `);
   const text = `Hello ${user.name},\n\nVerify your BookNest Publications email address using this link (expires in 24 hours):\n${verifyUrl}\n`;
-  return sendMail({ to: user.email, subject, html, text, emailType: 'email_verification', previewNote: 'Verification link generated' });
+  return sendMail({ to: user.email, toName: user.name, subject, html, text, emailType: 'email_verification', previewNote: 'Verification link generated' });
 }
 
 async function sendRegistrationConfirmationEmail(user, { role = 'customer', actionUrl = '' } = {}) {
@@ -124,6 +164,7 @@ async function sendRegistrationConfirmationEmail(user, { role = 'customer', acti
   const text = `Hello ${user.name},\n\n${bodyNote}${actionUrl ? `\n${ctaLabel}: ${actionUrl}\n` : '\n'}`;
   return sendMail({
     to: user.email,
+    toName: user.name,
     subject,
     html,
     text,
@@ -144,7 +185,7 @@ async function sendPasswordResetEmail(user, resetUrl) {
     <p style="font-size:12px;color:#64748B;">If you did not request a password reset, please ignore this message. Your existing password remains unchanged.</p>
   `);
   const text = `Hello ${user.name},\n\nReset your BookNest Publications password using this link (expires in 30 minutes):\n${resetUrl}\n`;
-  return sendMail({ to: user.email, subject, html, text, emailType: 'password_reset', previewNote: 'Password reset link generated' });
+  return sendMail({ to: user.email, toName: user.name, subject, html, text, emailType: 'password_reset', previewNote: 'Password reset link generated' });
 }
 
 async function sendPasswordResetConfirmationEmail(user, loginUrl = '') {
@@ -161,6 +202,7 @@ async function sendPasswordResetConfirmationEmail(user, loginUrl = '') {
   const text = `Hello ${user.name || user.email},\n\nYour BookNest Publications account password was successfully changed.${loginUrl ? `\nLogin: ${loginUrl}\n` : '\n'}`;
   return sendMail({
     to: user.email,
+    toName: user.name,
     subject,
     html,
     text,
@@ -275,6 +317,7 @@ async function sendOrderConfirmationEmail(orderId, baseAppUrl = '') {
 
   const res = await sendMail({
     to: order.customer_email,
+    toName: order.customer_name,
     subject,
     html,
     text,
@@ -289,6 +332,106 @@ async function sendOrderConfirmationEmail(orderId, baseAppUrl = '') {
   return res;
 }
 
+async function sendAdminNotificationEmail({
+  subject,
+  title,
+  summary,
+  details = [],
+  actionUrl = '',
+  actionLabel = 'Open Admin Dashboard',
+  emailType = 'admin_notification',
+  orderNumber = null,
+  dedupeKey = '',
+}) {
+  const recipients = resolveAdminRecipients();
+  if (!recipients.length) {
+    return { ok: false, delivered: false, skipped: true, reason: 'No active admin email recipients configured', results: [] };
+  }
+
+  const detailHtml = Array.isArray(details) && details.length
+    ? `<div style="background:#F4F7FB;border:1px solid #DCE4EF;border-radius:8px;padding:12px 16px;margin:14px 0;font-size:13px;">${details.map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</div>`).join('')}</div>`
+    : '';
+  const btnHtml = actionUrl
+    ? `<p style="margin:18px 0;"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#1E4E8C;color:#FFFFFF;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:6px;">${escapeHtml(actionLabel)}</a></p>`
+    : '';
+  const html = wrapEmailLayout(title || 'Admin Notification', `
+    <p>Hello BookNest Administrator,</p>
+    <p>${escapeHtml(summary)}</p>
+    ${detailHtml}
+    ${btnHtml}
+  `);
+  const textDetails = Array.isArray(details) && details.length
+    ? `\n${details.map(([k, v]) => `${k}: ${v}`).join('\n')}\n`
+    : '';
+  const text = `BookNest Admin Notification - ${title || subject}\n\n${summary}\n${textDetails}${actionUrl ? `\n${actionLabel}: ${actionUrl}\n` : ''}`;
+
+  const notePrefix = dedupeKey ? `[${dedupeKey}]` : 'Admin alert';
+  const results = [];
+  for (const rec of recipients) {
+    if (dedupeKey) {
+      const alreadySent = db.get(
+        "SELECT id FROM email_logs WHERE LOWER(recipient_email) = LOWER(?) AND email_type = ? AND status = 'sent' AND preview_note LIKE ? LIMIT 1",
+        [rec.email, String(emailType), `${notePrefix}%`]
+      );
+      if (alreadySent) {
+        results.push({ email: rec.email, ok: true, delivered: false, skipped: true, reason: 'Already sent' });
+        continue;
+      }
+    }
+    const r = await sendMail({
+      to: rec.email,
+      toName: rec.name,
+      subject,
+      html,
+      text,
+      emailType,
+      orderNumber,
+      previewNote: notePrefix,
+    });
+    results.push({ email: rec.email, ...r });
+  }
+
+  const anyDelivered = results.some((r) => r.delivered);
+  return { ok: results.some((r) => r.ok), delivered: anyDelivered, results };
+}
+
+async function sendOrderAdminNotification(orderId, baseAppUrl = '') {
+  const order = db.get(
+    `SELECT o.*, u.name AS customer_name, u.email AS customer_email, p.payment_method
+     FROM orders o
+     INNER JOIN users u ON u.id = o.user_id
+     LEFT JOIN payments p ON p.order_id = o.id
+     WHERE o.id = ? LIMIT 1`,
+    [orderId]
+  );
+  if (!order) return { ok: false, skipped: true, reason: 'Order not found' };
+
+  const isCod = order.payment_method === 'cod';
+  const isPaid = order.payment_status === 'paid';
+  if (!isPaid && !isCod) return { ok: false, skipped: true, reason: 'Order payment not confirmed' };
+
+  const cleanBase = String(baseAppUrl || '').replace(/\/+$/, '');
+  const adminOrdersUrl = cleanBase ? `${cleanBase}/admin/orders.php` : '/admin/orders.php';
+  const paymentMode = isPaid ? 'Paid via Cashfree' : 'Cash on Delivery (COD)';
+
+  return sendAdminNotificationEmail({
+    subject: `Admin Alert: New Order #${order.order_number} (${h.formatPrice(order.total_amount)})`,
+    title: `New Customer Order #${order.order_number}`,
+    summary: `A new ${paymentMode} order was placed on BookNest Publications.`,
+    details: [
+      ['Order Number', order.order_number],
+      ['Customer', `${order.customer_name} (${order.customer_email})`],
+      ['Payment Method', paymentMode],
+      ['Total Amount', h.formatPrice(order.total_amount)],
+    ],
+    actionUrl: adminOrdersUrl,
+    actionLabel: 'View Order in Admin Panel',
+    emailType: 'admin_order_alert',
+    orderNumber: order.order_number,
+    dedupeKey: `admin_order:${order.order_number}`,
+  });
+}
+
 module.exports = {
   sendMail,
   sendVerificationEmail,
@@ -296,4 +439,6 @@ module.exports = {
   sendPasswordResetEmail,
   sendPasswordResetConfirmationEmail,
   sendOrderConfirmationEmail,
+  sendAdminNotificationEmail,
+  sendOrderAdminNotification,
 };

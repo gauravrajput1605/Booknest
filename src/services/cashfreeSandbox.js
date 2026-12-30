@@ -601,6 +601,7 @@ async function verifyOrderPayment(merchantOrderId, actorUserId = 0) {
   const state = applyVerifiedPaymentState(merchantOrderId, ordRes.data, list, actorUserId);
   if (state && state.status === 'PAID' && state.orderId) {
     try { await emailService.sendOrderConfirmationEmail(state.orderId); } catch (_) {}
+    try { await emailService.sendOrderAdminNotification(state.orderId); } catch (_) {}
   }
   return state;
 }
@@ -669,6 +670,7 @@ function handleWebhook(headers, rawBody) {
       note = `Order ${merchantOrderId} -> ${r.status}`;
       if (r && r.status === 'PAID' && r.orderId) {
         emailService.sendOrderConfirmationEmail(r.orderId).catch(() => {});
+        emailService.sendOrderAdminNotification(r.orderId).catch(() => {});
       }
     }
   } else if (['VENDOR_SETTLEMENT_INITIATED', 'VENDOR_SETTLEMENT_SUCCESS', 'VENDOR_SETTLEMENT_FAILED'].includes(eventType)) {

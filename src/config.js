@@ -54,13 +54,22 @@ module.exports = {
   getBooknestUpiId: () => env('BOOKNEST_SUBSCRIPTION_UPI_ID', 'booknest.subscriptions@upi'),
   getBooknestAccountName: () => env('BOOKNEST_SUBSCRIPTION_ACCOUNT_NAME', 'BookNest Publications'),
   getMailConfig() {
-    const apiKey = env('RESEND_API_KEY', '');
-    const from = env('RESEND_FROM_EMAIL', 'BookNest Publications <onboarding@resend.dev>');
+    const apiKey = env('BREVO_API_KEY', '');
+    const fromEmail = env('BREVO_FROM_EMAIL', '');
+    const fromName = env('BREVO_FROM_NAME', 'BookNest Publications');
     return {
       apiKey,
-      from,
-      isConfigured: apiKey !== '',
+      fromEmail,
+      fromName,
+      isConfigured: apiKey !== '' && fromEmail !== '',
     };
+  },
+  getAdminNotificationEmails() {
+    const raw = env('ADMIN_NOTIFICATION_EMAIL', '');
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
   },
   getSecondaryAdminConfig() {
     return {
@@ -68,6 +77,16 @@ module.exports = {
       name: env('SECOND_ADMIN_NAME', 'Gaurav Patil'),
       password: env('SECOND_ADMIN_PASSWORD', ''),
     };
+  },
+  getBootstrapAdmins() {
+    return [
+      this.getSecondaryAdminConfig(),
+      {
+        email: env('THIRD_ADMIN_EMAIL', 'booknest693@gmail.com'),
+        name: env('THIRD_ADMIN_NAME', 'BookNest Admin Support'),
+        password: env('THIRD_ADMIN_PASSWORD', ''),
+      },
+    ].filter((a) => a.email);
   },
   getCashfreeConfig() {
     const cfEnv = env('CASHFREE_ENV', 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
