@@ -351,10 +351,12 @@ router.all(['/register_customer.php', '/register_customer'], async (req, res) =>
         req.session.user_role = 'customer';
         h.mergeGuestCartIntoUser(req, newUserId);
 
-        if (mailRes && mailRes.ok) {
-          mw.setFlash(req, 'success', 'Customer account created! Please check your email to verify your email address.');
+        if (mailRes && mailRes.delivered) {
+          mw.setFlash(req, 'success', 'Customer account created! A verification link has been sent to your email.');
+        } else if (mailRes && mailRes.configured) {
+          mw.setFlash(req, 'warning', 'Customer account created, but the verification email could not be delivered right now. Please try "Resend Verification Email" from your dashboard.');
         } else {
-          mw.setFlash(req, 'success', 'Customer account created! Check your profile to resend the verification email once email delivery is active.');
+          mw.setFlash(req, 'success', `Customer account created! Email verification link (local preview): ${verifyUrl}`);
         }
         if (redirectTarget && redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')) {
           return res.redirect(redirectTarget);
@@ -367,7 +369,7 @@ router.all(['/register_customer.php', '/register_customer'], async (req, res) =>
   res.render('public/register_customer', { pageTitle: `Customer Registration - ${config.APP_NAME}`, errors, old, redirectTarget });
 });
 
-router.get(['/verify_email.php', '/verify_email'], (req, res) => {
+router.get(['/verify_email.php', '/verify_email'], async (req, res) => {
   const token = String(req.query.token || '').trim();
   if (!token) {
     mw.setFlash(req, 'danger', 'Verification token is missing.');
@@ -390,6 +392,10 @@ router.get(['/verify_email.php', '/verify_email'], (req, res) => {
     'UPDATE users SET email_verified_at = ?, email_verification_token_hash = NULL, email_verification_expires_at = NULL WHERE id = ?',
     [h.nowSql(), user.id]
   );
+  await emailService.sendRegistrationConfirmationEmail(
+    { name: user.name, email: user.email },
+    { role: user.role, actionUrl: `${mw.getBaseAppUrl(req)}${mw.dashboardUrlForRole(user.role)}` }
+  );
   mw.setFlash(req, 'success', `Your email (${user.email}) is now verified!`);
   return res.redirect(res.locals.currentUser ? mw.dashboardUrlForRole(res.locals.currentUser.role) : '/login.php');
 });
@@ -405,10 +411,12 @@ router.post(['/resend_verification.php', '/resend_verification'], async (req, re
   const rawToken = h.issueEmailVerificationToken(user.id);
   const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawToken)}`;
   const mailRes = await emailService.sendVerificationEmail(user, verifyUrl);
-  if (mailRes && mailRes.ok) {
+  if (mailRes && mailRes.delivered) {
     mw.setFlash(req, 'success', `A fresh verification link has been sent to ${user.email}.`);
+  } else if (mailRes && mailRes.configured) {
+    mw.setFlash(req, 'warning', `Verification email could not be delivered to ${user.email} right now. Please check email logs or try again later.`);
   } else {
-    mw.setFlash(req, 'warning', `Verification email could not be sent right now (${mailRes && mailRes.error ? mailRes.error : 'SMTP not configured'}).`);
+    mw.setFlash(req, 'success', `Verification email generated (local preview): ${verifyUrl}`);
   }
   const back = req.get('Referer') || mw.dashboardUrlForRole(user.role);
   return res.redirect(back);
@@ -421,6 +429,7 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
   let email = '';
   let error = '';
   let infoMessage = '';
+  let devResetUrl = '';
 
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
@@ -433,7 +442,13 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
       if (user) {
         const rawToken = h.issuePasswordResetToken(user.id);
         const resetUrl = `${mw.getBaseAppUrl(req)}/reset_password.php?token=${encodeURIComponent(rawToken)}`;
-        await emailService.sendPasswordResetEmail(user, resetUrl);
+        const mailRes = await emailService.sendPasswordResetEmail(user, resetUrl);
+        if (!mailRes.configured) {
+          devResetUrl = resetUrl;
+        } else if (!mailRes.delivered) {
+          infoMessage = '';
+          error = 'We could not deliver the password reset email right now. Please try again later or verify your email domain settings.';
+        }
       }
     }
   }
@@ -443,17 +458,18 @@ router.all(['/forgot_password.php', '/forgot_password'], async (req, res) => {
     email,
     error,
     infoMessage,
+    devResetUrl,
   });
 });
 
-router.all(['/reset_password.php', '/reset_password'], (req, res) => {
+router.all(['/reset_password.php', '/reset_password'], async (req, res) => {
   if (res.locals.currentUser) {
     return res.redirect(mw.dashboardUrlForRole(res.locals.currentUser.role));
   }
   const token = String(req.query.token || (req.body && req.body.token) || '').trim();
   const tokenHash = token ? h.hashToken(token) : '';
   const user = tokenHash
-    ? db.get('SELECT id, email, reset_token_expires_at FROM users WHERE reset_token_hash = ? LIMIT 1', [tokenHash])
+    ? db.get('SELECT id, name, email, reset_token_expires_at FROM users WHERE reset_token_hash = ? LIMIT 1', [tokenHash])
     : null;
   const tokenValid = !!(user && user.reset_token_expires_at && user.reset_token_expires_at > h.nowSql());
   let error = tokenValid ? '' : 'This password reset link is invalid or has expired. Please request a new one.';
@@ -472,6 +488,10 @@ router.all(['/reset_password.php', '/reset_password'], (req, res) => {
         db.run(
           'UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_token_expires_at = NULL WHERE id = ?',
           [hash, user.id]
+        );
+        await emailService.sendPasswordResetConfirmationEmail(
+          { name: user.name, email: user.email },
+          `${mw.getBaseAppUrl(req)}/login.php`
         );
         mw.setFlash(req, 'success', 'Your password has been updated securely. Please log in with your new password.');
         return res.redirect('/login.php');
@@ -513,30 +533,36 @@ router.all(['/register_author.php', '/register_author'], async (req, res) => {
         errors.push('An account with this email already exists.');
       } else {
         try {
-          const reg = db.transaction(() => {
+          const authorId = db.transaction(() => {
             const hash = bcrypt.hashSync(password, 10);
             const uIns = db.run(
-              "INSERT INTO users (name, email, password_hash, role, phone, status, email_verified_at) VALUES (?, ?, ?, 'author', ?, 'active', NULL)",
+              "INSERT INTO users (name, email, password_hash, role, phone, status) VALUES (?, ?, ?, 'author', ?, 'active')",
               [old.name, old.email, hash, old.phone || null]
             );
             const aIns = db.run(
               'INSERT INTO authors (user_id, pen_name, bio, qualification, bank_details, verified) VALUES (?, ?, ?, ?, ?, 0)',
               [uIns.lastInsertRowid, old.pen_name, old.bio || null, old.qualification || null, old.bank_details || null]
             );
-            return { userId: Number(uIns.lastInsertRowid), authorId: Number(aIns.lastInsertRowid) };
+            return aIns.lastInsertRowid;
           });
           try {
-            const rawVerifyToken = h.issueEmailVerificationToken(reg.userId);
-            const verifyUrl = `${mw.getBaseAppUrl(req)}/verify_email.php?token=${encodeURIComponent(rawVerifyToken)}`;
-            await emailService.sendVerificationEmail({ name: old.name, email: old.email }, verifyUrl);
-          } catch (_) {}
-          try {
-            cashfree.ensureVendorRow(reg.authorId);
+            cashfree.ensureVendorRow(authorId);
             if (config.getCashfreeConfig().isSandboxConfigured) {
-              await cashfree.onboardVendor(reg.authorId);
+              await cashfree.onboardVendor(authorId);
             }
           } catch (_) {}
-          mw.setFlash(req, 'success', 'Author account registered! Please check your email to verify your address, then log in to start your Free Trial.');
+          const mailRes = await emailService.sendRegistrationConfirmationEmail(
+            { name: old.name, email: old.email },
+            { role: 'author', actionUrl: `${mw.getBaseAppUrl(req)}/login.php` }
+          );
+          const trialMsg = 'Author account registered! Your Free Trial is active — complete your profile, publish your first book for free, and make your first sale (0% commission).';
+          mw.setFlash(
+            req,
+            'success',
+            mailRes && mailRes.delivered
+              ? `${trialMsg} A registration confirmation email has been sent to ${old.email}.`
+              : trialMsg
+          );
           return res.redirect('/login.php');
         } catch (_) {
           errors.push('Registration could not be completed. Please try again.');

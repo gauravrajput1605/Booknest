@@ -6,7 +6,6 @@ const db = require('../db');
 const h = require('../helpers');
 const mw = require('../middleware');
 const cashfree = require('../services/cashfreeSandbox');
-const emailService = require('../services/emailService');
 
 const router = express.Router();
 router.use(mw.requireRole('admin'));
@@ -221,7 +220,7 @@ router.all(['/orders.php', '/orders'], (req, res) => {
   renderAdmin(req, res, 'admin/orders', { pageTitle: `Manage Orders - ${config.APP_NAME}`, activeMenu: 'orders', orders });
 });
 
-router.all(['/shipping.php', '/shipping'], async (req, res) => {
+router.all(['/shipping.php', '/shipping'], (req, res) => {
   const user = req.currentUser;
   if (req.method === 'POST') {
     if (!mw.verifyCsrf(req, res)) return;
@@ -229,7 +228,6 @@ router.all(['/shipping.php', '/shipping'], async (req, res) => {
     const shipmentId = parseInt(req.body.shipment_id || '0', 10) || 0;
     if (shipmentId > 0 && ['approve_correction', 'reject_correction', 'confirm_delivered'].includes(action)) {
       try {
-        let shouldSendDeliveredEmail = false;
         db.transaction(() => {
           const ship = db.get(
             `SELECT s.*, o.order_number, o.user_id AS customer_id, b.title AS book_title
@@ -259,14 +257,10 @@ router.all(['/shipping.php', '/shipping'], async (req, res) => {
                 }
               }
               h.createBooknestNotification(ship.customer_id, ship.order_id, ship.order_item_id, 'order_delivered', 'Order Delivered', `Your physical book "${ship.book_title}" (Order #${ship.order_number}, Consignment ${ship.consignment_number}) has been confirmed delivered.`);
-              shouldSendDeliveredEmail = true;
             }
             mw.setFlash(req, 'success', `Shipment #${shipmentId} marked as Delivered and customer notified.`);
           }
         });
-        if (shouldSendDeliveredEmail) {
-          await emailService.sendOrderDeliveredEmail(shipmentId, mw.getBaseAppUrl(req));
-        }
       } catch (err) {
         mw.setFlash(req, 'danger', err.message);
       }
@@ -377,7 +371,7 @@ router.all(['/payments.php', '/payments'], (req, res) => {
   renderAdmin(req, res, 'admin/payments', { pageTitle: `Payment Proofs & Verification - ${config.APP_NAME}`, activeMenu: 'payments', filter, payments, auditLogs });
 });
 
-router.all(['/reports.php', '/reports'], async (req, res) => {
+router.all(['/reports.php', '/reports'], (req, res) => {
   const user = req.currentUser;
   h.syncExpiredSubscriptions();
 
@@ -421,7 +415,6 @@ router.all(['/reports.php', '/reports'], async (req, res) => {
       const remarks = String(req.body.admin_remarks || '').trim();
       if (subscriptionId > 0) {
         try {
-          let sendActivatedEmail = false;
           db.transaction(() => {
             const sub = db.get(
               `SELECT s.*, p.duration_days, p.name AS plan_name, sp.id AS sub_payment_id
@@ -444,7 +437,6 @@ router.all(['/reports.php', '/reports'], async (req, res) => {
               db.run("UPDATE author_subscriptions SET status = 'active', start_date = ?, expiry_date = ?, admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [startDate, expiryDate, remarks || 'Approved after bank UTR verification', user.id, now, subscriptionId]);
               if (sub.sub_payment_id) db.run("UPDATE subscription_payments SET payment_status = 'approved', rejection_reason = NULL, verified_by = ?, verified_at = ? WHERE id = ?", [user.id, now, sub.sub_payment_id]);
               h.markAuthorTrialCompletedOnSubscribe(sub.author_id, sub.plan_name);
-              sendActivatedEmail = true;
               mw.setFlash(req, 'success', `Subscription #${subscriptionId} approved until ${h.formatDate(expiryDate)}.`);
             } else if (action === 'reject_sub') {
               const reason = remarks || 'Payment could not be verified in bank records.';
@@ -459,16 +451,12 @@ router.all(['/reports.php', '/reports'], async (req, res) => {
               db.run("UPDATE author_subscriptions SET status = 'expired' WHERE author_id = ? AND status = 'active' AND id != ?", [sub.author_id, subscriptionId]);
               db.run("UPDATE author_subscriptions SET status = 'active', start_date = ?, expiry_date = ?, admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [startDate, newExpiry, remarks || `Extended by +${extraDays} days`, user.id, now, subscriptionId]);
               h.markAuthorTrialCompletedOnSubscribe(sub.author_id, sub.plan_name);
-              sendActivatedEmail = true;
               mw.setFlash(req, 'success', `Subscription #${subscriptionId} extended by ${extraDays} days.`);
             } else if (action === 'suspend_sub') {
               db.run("UPDATE author_subscriptions SET status = 'suspended', admin_remarks = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [remarks || 'Suspended by Admin', user.id, now, subscriptionId]);
               mw.setFlash(req, 'warning', `Subscription #${subscriptionId} suspended.`);
             }
           });
-          if (sendActivatedEmail) {
-            await emailService.sendAuthorSubscriptionActivatedEmail(subscriptionId, mw.getBaseAppUrl(req));
-          }
         } catch (err) {
           mw.setFlash(req, 'danger', err.message);
         }

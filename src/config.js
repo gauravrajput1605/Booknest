@@ -54,25 +54,19 @@ module.exports = {
   getBooknestUpiId: () => env('BOOKNEST_SUBSCRIPTION_UPI_ID', 'booknest.subscriptions@upi'),
   getBooknestAccountName: () => env('BOOKNEST_SUBSCRIPTION_ACCOUNT_NAME', 'BookNest Publications'),
   getMailConfig() {
-    const host = env('SMTP_HOST', 'smtp.gmail.com');
-    const port = Number(env('SMTP_PORT', '587')) || 587;
-    const secure = env('SMTP_SECURE', 'false').toLowerCase() === 'true';
-    const user = env('SMTP_USER', '');
-    // Google displays 16-char App Passwords in groups of 4 separated by spaces; strip whitespace safely.
-    const pass = env('SMTP_PASS', '').replace(/\s+/g, '');
-    const defaultFrom = user ? `BookNest Publications <${user}>` : 'BookNest Publications <support@booknest.local>';
-    let from = env('SMTP_FROM', defaultFrom);
-    if (user && /@booknest\.local\b/i.test(from)) {
-      from = `BookNest Publications <${user}>`;
-    }
+    const apiKey = env('RESEND_API_KEY', '');
+    const from = env('RESEND_FROM_EMAIL', 'BookNest Publications <onboarding@resend.dev>');
     return {
-      host,
-      port,
-      secure,
-      user,
-      pass,
+      apiKey,
       from,
-      isConfigured: host !== '' && user !== '' && pass !== '',
+      isConfigured: apiKey !== '',
+    };
+  },
+  getSecondaryAdminConfig() {
+    return {
+      email: env('SECOND_ADMIN_EMAIL', 'gauravrajput1605@gmail.com'),
+      name: env('SECOND_ADMIN_NAME', 'Gaurav Patil'),
+      password: env('SECOND_ADMIN_PASSWORD', ''),
     };
   },
   getCashfreeConfig() {

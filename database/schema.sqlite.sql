@@ -532,13 +532,8 @@ CREATE TABLE IF NOT EXISTS `email_logs` (
   `recipient_email` TEXT NOT NULL,
   `subject` TEXT NOT NULL,
   `email_type` TEXT NOT NULL,
-  `event_key` TEXT DEFAULT NULL,
   `order_number` TEXT DEFAULT NULL,
-  `html_body` TEXT DEFAULT NULL,
-  `text_body` TEXT DEFAULT NULL,
   `status` TEXT NOT NULL DEFAULT 'logged',
-  `retry_count` INTEGER NOT NULL DEFAULT 0,
-  `last_attempt_at` TEXT DEFAULT NULL,
   `error_message` TEXT DEFAULT NULL,
   `preview_note` TEXT DEFAULT NULL,
   `created_at` TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const initSqlJs = require('sql.js');
 const bcrypt = require('bcryptjs');
 const config = require('./config');
@@ -42,6 +43,44 @@ function seedDemoPasswordsIfNeeded() {
   return true;
 }
 
+function ensureSecondaryAdmin() {
+  const sec = config.getSecondaryAdminConfig();
+  if (!sec.email) return false;
+
+  const existing = get(
+    'SELECT id, role, status, email_verified_at, password_hash FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+    [sec.email]
+  );
+  if (existing) {
+    let changed = false;
+    if (existing.role !== 'admin' || existing.status !== 'active' || !existing.email_verified_at) {
+      const stmt = dbInstance.prepare(
+        "UPDATE users SET role = 'admin', status = 'active', email_verified_at = COALESCE(email_verified_at, datetime('now', 'localtime')) WHERE id = ?"
+      );
+      stmt.run([existing.id]);
+      stmt.free();
+      changed = true;
+    }
+    if (sec.password && existing.password_hash === 'NEEDS_PASSWORD_INIT') {
+      const hash = bcrypt.hashSync(sec.password, 10);
+      const stmt = dbInstance.prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+      stmt.run([hash, existing.id]);
+      stmt.free();
+      changed = true;
+    }
+    return changed;
+  }
+
+  const rawPass = sec.password || crypto.randomBytes(24).toString('hex');
+  const hash = bcrypt.hashSync(rawPass, 10);
+  const stmt = dbInstance.prepare(
+    "INSERT INTO users (name, email, password_hash, role, status, email_verified_at) VALUES (?, ?, ?, 'admin', 'active', datetime('now', 'localtime'))"
+  );
+  stmt.run([sec.name || 'Secondary Admin', sec.email, hash]);
+  stmt.free();
+  return true;
+}
+
 async function initDb() {
   if (dbInstance) return dbInstance;
   if (initPromise) return initPromise;
@@ -68,6 +107,7 @@ async function initDb() {
       const schemaSql = fs.readFileSync(path.join(config.ROOT_PATH, 'database', 'schema.sqlite.sql'), 'utf8');
       dbInstance.exec(schemaSql);
       seedDemoPasswordsIfNeeded();
+      ensureSecondaryAdmin();
       persistToDisk();
     } else {
       // Ensure sessions table exists even on an existing SQLite DB
@@ -106,27 +146,15 @@ async function initDb() {
         recipient_email TEXT NOT NULL,
         subject TEXT NOT NULL,
         email_type TEXT NOT NULL,
-        event_key TEXT DEFAULT NULL,
         order_number TEXT DEFAULT NULL,
-        html_body TEXT DEFAULT NULL,
-        text_body TEXT DEFAULT NULL,
         status TEXT NOT NULL DEFAULT 'logged',
-        retry_count INTEGER NOT NULL DEFAULT 0,
-        last_attempt_at TEXT DEFAULT NULL,
         error_message TEXT DEFAULT NULL,
         preview_note TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
       );`);
-      const mailCols = all('PRAGMA table_info(email_logs)').map((c) => c.name);
-      if (!mailCols.includes('event_key')) {
-        dbInstance.run('ALTER TABLE email_logs ADD COLUMN event_key TEXT DEFAULT NULL;');
-        dbInstance.run('ALTER TABLE email_logs ADD COLUMN html_body TEXT DEFAULT NULL;');
-        dbInstance.run('ALTER TABLE email_logs ADD COLUMN text_body TEXT DEFAULT NULL;');
-        dbInstance.run('ALTER TABLE email_logs ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;');
-        dbInstance.run('ALTER TABLE email_logs ADD COLUMN last_attempt_at TEXT DEFAULT NULL;');
-        migrated = true;
-      }
-      if (seedDemoPasswordsIfNeeded() || migrated) {
+      const seededDemo = seedDemoPasswordsIfNeeded();
+      const ensuredSecAdmin = ensureSecondaryAdmin();
+      if (seededDemo || ensuredSecAdmin || migrated) {
         persistToDisk();
       }
     }
